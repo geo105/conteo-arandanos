@@ -1,0 +1,9 @@
+# Datos (se descargan con scripts/preparar_datos.py) y salidas de entrenamiento
+datos/
+runs/
+*.pt
+*.onnx
+*.engine
+__pycache__/
+.pytest_cache/
+resultados/inferencia/

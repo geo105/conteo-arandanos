@@ -1,0 +1,58 @@
+import numpy as np
+import pytest
+
+from arandanos.metricas import (emparejar, error_conteo, iou_matriz, matriz_confusion_imagen,
+                                prf_desde_matriz, xywhn_a_xyxy)
+
+
+def test_iou_casos_basicos():
+    a = np.array([[0, 0, 10, 10]])
+    b = np.array([[0, 0, 10, 10], [5, 0, 15, 10], [20, 20, 30, 30]])
+    iou = iou_matriz(a, b)
+    assert iou[0, 0] == pytest.approx(1.0)
+    assert iou[0, 1] == pytest.approx(50 / 150)   # intersección 50, unión 150
+    assert iou[0, 2] == 0.0
+
+
+def test_iou_vacio():
+    assert iou_matriz(np.zeros((0, 4)), np.array([[0, 0, 1, 1]])).shape == (0, 1)
+
+
+def test_emparejar_uno_a_uno():
+    gt = np.array([[0, 0, 10, 10], [20, 0, 30, 10]])
+    pred = np.array([[1, 0, 11, 10], [0, 0, 10, 10], [50, 50, 60, 60]])
+    pares, g_solos, p_solos = emparejar(gt, pred, 0.5)
+    assert (0, 1) in pares          # la predicción exacta gana sobre la desplazada
+    assert g_solos == [1]
+    assert sorted(p_solos) == [0, 2]
+
+
+def test_matriz_y_prf_a_mano():
+    # 2 clases: 0 = verde, 1 = maduro
+    gt = np.array([[0, 0, 10, 10], [20, 0, 30, 10], [40, 0, 50, 10]])
+    gt_c = [0, 1, 1]
+    pred = np.array([[0, 0, 10, 10], [20, 0, 30, 10], [80, 80, 90, 90]])
+    pred_c = [0, 0, 1]             # acierto, confusión maduro->verde, falso positivo
+    M = matriz_confusion_imagen(gt, gt_c, pred, pred_c, n_clases=2)
+    esperado = np.array([[1, 0, 0],
+                         [1, 0, 1],
+                         [0, 1, 0]])
+    assert (M == esperado).all()
+    r = prf_desde_matriz(M)
+    verde, maduro = r["por_clase"]
+    assert (verde["tp"], verde["fp"], verde["fn"]) == (1, 1, 0)
+    assert verde["precision"] == pytest.approx(0.5) and verde["recall"] == pytest.approx(1.0)
+    assert (maduro["tp"], maduro["fp"], maduro["fn"]) == (0, 1, 2)
+    assert maduro["f1"] == 0.0
+    assert r["micro"]["tp"] == 1 and r["micro"]["fp"] == 2 and r["micro"]["fn"] == 2
+
+
+def test_error_conteo():
+    e = error_conteo([10, 0, 4], [8, 1, 4])
+    assert e["mae"] == pytest.approx(1.0)
+    assert e["error_relativo"] == pytest.approx((0.2 + 0 + 0) / 3)
+
+
+def test_xywhn_a_xyxy():
+    c = xywhn_a_xyxy(np.array([[0.5, 0.5, 0.2, 0.4]]), 100, 50)
+    assert c.tolist() == [[40.0, 15.0, 60.0, 35.0]]

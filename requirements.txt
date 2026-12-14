@@ -1,0 +1,11 @@
+# Instala primero PyTorch con CUDA desde https://pytorch.org (según tu GPU y sistema).
+ultralytics>=8.3.0,<9.0
+py7zr>=0.21
+pyyaml>=6.0
+numpy>=1.24
+matplotlib>=3.7
+opencv-python>=4.8
+onnx>=1.16
+onnxslim>=0.1.31
+onnxruntime>=1.18
+pytest>=8.0

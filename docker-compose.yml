@@ -1,0 +1,16 @@
+services:
+  yolo:
+    build: .
+    image: conteo-arandanos
+    working_dir: /app
+    volumes:
+      - .:/app            # datos/, runs/ y resultados/ quedan en tu disco
+    shm_size: "4gb"       # el DataLoader de PyTorch necesita memoria compartida
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    command: python scripts/entrenar.py
