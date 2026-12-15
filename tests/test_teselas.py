@@ -60,6 +60,12 @@ def test_factor_escala():
     assert factor_escala(800, 1280, 2560) == pytest.approx(2.0)
 
 
+def test_factor_escala_con_tope():
+    assert factor_escala(800, 1280, 2560, ampliacion_max=1.5) == pytest.approx(1.5)   # foto chica: se topa
+    assert factor_escala(3840, 2160, 2560, ampliacion_max=1.5) == pytest.approx(2 / 3)  # grande: no cambia
+    assert factor_escala(800, 1280, 2560, ampliacion_max=None) == pytest.approx(2.0)
+
+
 def test_solape_invalido():
     with pytest.raises(ValueError):
         ventanas(2000, 2000, 1024, 1024)

@@ -20,6 +20,7 @@ Uso:
       resultados/rapido_yolo11s_1920/metricas_test.json resultados/metricas_test.json
 """
 import argparse
+import hashlib
 import json
 import pickle
 import sys
@@ -71,6 +72,14 @@ def intervalo(valores):
     return [float(lo), float(hi)]
 
 
+def clave_cache(d: dict) -> str:
+    """Nombre del caché según la configuración de predicción, no según la carpeta del JSON."""
+    tes = d.get("teselas") or {}
+    cfg = {"pesos": d["pesos"], "imgsz": None if tes else d.get("imgsz"),
+           "teselas": {k: tes.get(k) for k in ("lado_largo", "lado", "solape", "ampliacion_max")} if tes else None}
+    return hashlib.sha1(json.dumps(cfg, sort_keys=True).encode()).hexdigest()[:12]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--metricas", type=Path, nargs="+", required=True,
@@ -95,13 +104,13 @@ def main():
         d = json.loads(ruta.read_text())
         nombre = ruta.parent.name if ruta.parent.name != "resultados" else "principal"
         tes = d.get("teselas") or {}
-        cache = a.cache / f"{nombre}.pkl"
+        cache = a.cache / f"{clave_cache(d)}.pkl"
         if cache.exists():
             preds = pickle.loads(cache.read_bytes())
         else:
             preds = ev.predecir(YOLO(str(RAIZ / d["pesos"])), imgs, d.get("imgsz") or 1280, a.dispositivo,
                                 teselas=tes.get("lado_largo", 0), lado=tes.get("lado", 1024),
-                                solape=tes.get("solape", 256))
+                                solape=tes.get("solape", 256), ampliacion_max=tes.get("ampliacion_max"))
             cache.write_bytes(pickle.dumps(preds))
         modelos.append({"nombre": nombre, "json": str(ruta.relative_to(RAIZ)), "umbrales": d["umbrales"],
                         "fotos": por_imagen(preds, etiquetas, d["umbrales"], len(nombres))})
@@ -124,9 +133,9 @@ def main():
         print(f"{m['nombre']}: bootstrap listo")
 
     ref = modelos[0]["nombre"]
+    # Cada modelo frente al primero (la referencia) y el último frente a cada uno de los demás.
     pares = [(m["nombre"], ref) for m in modelos[1:]]
-    if len(modelos) > 2:
-        pares.append((modelos[-1]["nombre"], modelos[-2]["nombre"]))
+    pares += [(modelos[-1]["nombre"], m["nombre"]) for m in modelos[1:-1]]
     for x, y in pares:
         clave = f"{x} - {y}"
         res["diferencias"][clave] = {}

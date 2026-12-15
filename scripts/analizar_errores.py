@@ -34,6 +34,7 @@ def main():
     ap.add_argument("--split", choices=["val", "test"], default="val")
     ap.add_argument("--imgsz", type=int, default=1280)
     ap.add_argument("--teselas", type=int, default=0)
+    ap.add_argument("--ampliacion-max", type=float, default=0, help="0 = sin tope")
     ap.add_argument("--conf", type=float, nargs=2, required=True, metavar=("VERDE", "MADURO"),
                     help="umbrales por clase elegidos en validación por evaluar.py")
     ap.add_argument("--dispositivo", default="0")
@@ -42,7 +43,8 @@ def main():
     from ultralytics import YOLO
     imgs, _ = ev.cargar_split(RAIZ / "datos" / "blueberrydcm_2c" / "images" / a.split)
     crudo = RAIZ / "datos" / "crudo" / "Dataset"
-    preds = ev.predecir(YOLO(str(a.pesos)), imgs, a.imgsz, a.dispositivo, teselas=a.teselas)
+    preds = ev.predecir(YOLO(str(a.pesos)), imgs, a.imgsz, a.dispositivo, teselas=a.teselas,
+                        ampliacion_max=a.ampliacion_max or None)
 
     por_tam = np.zeros((len(ETIQUETAS), 2), dtype=int)     # aciertos, total
     por_ocl = np.zeros((2, 2), dtype=int)                   # visible, ocluido

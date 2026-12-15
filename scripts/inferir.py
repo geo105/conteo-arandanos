@@ -33,6 +33,8 @@ def main():
                     help="lado mayor de trabajo para inferir por teselas (0 = foto entera a --imgsz)")
     ap.add_argument("--lado-tesela", type=int, default=1024)
     ap.add_argument("--solape", type=int, default=256)
+    ap.add_argument("--ampliacion-max", type=float, default=0,
+                    help="con teselas, cuántas veces como máximo se amplía una foto chica (0 = sin tope)")
     ap.add_argument("--dispositivo", default="0")
     ap.add_argument("--salida", type=Path, default=RAIZ / "resultados" / "inferencia")
     a = ap.parse_args()
@@ -55,7 +57,7 @@ def main():
         t0 = time.perf_counter()
         if a.teselas:
             p = predecir_teselas(modelo, dibujo, a.teselas, a.lado_tesela, a.solape, conf=umbral.min(),
-                                 dispositivo=a.dispositivo)
+                                 dispositivo=a.dispositivo, ampliacion_max=a.ampliacion_max or None)
             cajas, confs, cls = p["cajas"], p["conf"], p["clases"]
         else:
             r = modelo.predict(source=dibujo, imgsz=a.imgsz, conf=umbral.min(), max_det=1000,

@@ -54,18 +54,20 @@ def cargar_split(carpeta_img: Path):
     return imgs, etiquetas
 
 
-def predecir(modelo, imgs, imgsz, dispositivo, teselas=0, lado=1024, solape=256):
+def predecir(modelo, imgs, imgsz, dispositivo, teselas=0, lado=1024, solape=256, ampliacion_max=None):
     """Predicciones con confianza mínima (0,001) para poder barrer umbrales y calcular AP.
 
     Con `teselas` > 0 la foto se lleva a ese lado mayor y se recorre por ventanas
-    de `lado` px (ver arandanos/teselas.py); si no, se le pasa entera al modelo.
+    de `lado` px, sin ampliarla más de `ampliacion_max` veces (ver arandanos/teselas.py);
+    si no, se le pasa entera al modelo.
     """
     salida = []
     for img in imgs:
         if teselas:
             import cv2
             salida.append(predecir_teselas(modelo, cv2.imread(str(img)), teselas, lado, solape,
-                                           max_det=MAX_DET, dispositivo=dispositivo))
+                                           max_det=MAX_DET, dispositivo=dispositivo,
+                                           ampliacion_max=ampliacion_max))
             continue
         r = modelo.predict(source=str(img), imgsz=imgsz, conf=0.001, iou=0.6, max_det=MAX_DET,
                            device=dispositivo, verbose=False)[0]
@@ -171,7 +173,9 @@ def tabla_md(res):
     if res.get("teselas"):
         t = res["teselas"]
         modo = (f"Inferencia por teselas (foto a {t['lado_largo']} px de lado mayor, ventanas de "
-                f"{t['lado']} px con {t['solape']} px de solape): {v['por_imagen']:.0f} ms por foto")
+                f"{t['lado']} px con {t['solape']} px de solape"
+                + (f", ampliación máxima {t['ampliacion_max']:g}×" if t.get("ampliacion_max") else "")
+                + f"): {v['por_imagen']:.0f} ms por foto")
     else:
         modo = f"Inferencia: {v.get('inference', float('nan')):.1f} ms/imagen a {res['imgsz']} px"
     return ("\n".join(filas) +
@@ -195,6 +199,8 @@ def main():
                     help="lado mayor de trabajo para inferir por teselas (0 = foto entera a --imgsz)")
     ap.add_argument("--lado-tesela", type=int, default=1024)
     ap.add_argument("--solape", type=int, default=256)
+    ap.add_argument("--ampliacion-max", type=float, default=0,
+                    help="con teselas, cuántas veces como máximo se amplía una foto chica (0 = sin tope)")
     a = ap.parse_args()
     if a.actualizar_readme and a.split != "test":
         ap.error("--actualizar-readme solo tiene sentido con --split test")
@@ -209,7 +215,7 @@ def main():
     imgs_val, etq_val = cargar_split(cfg["val"])
     imgs_te, etq_te = cargar_split(cfg[a.split])
     pred = dict(imgsz=a.imgsz, dispositivo=a.dispositivo, teselas=a.teselas, lado=a.lado_tesela,
-                solape=a.solape)
+                solape=a.solape, ampliacion_max=a.ampliacion_max or None)
 
     # 1) AP con el criterio de Ultralytics
     if not a.teselas:
@@ -226,10 +232,15 @@ def main():
         velocidad = {k: float(v) for k, v in m.speed.items()}
 
     # 2) Métricas propias (umbral por clase elegido siempre en validación)
-    umbrales = elegir_umbrales(predecir(modelo, imgs_val, **pred), etq_val, n_cl)
     t0 = time.perf_counter()
-    preds_te = predecir(modelo, imgs_te, **pred)
-    ms_foto = (time.perf_counter() - t0) * 1e3 / len(imgs_te)
+    preds_val = predecir(modelo, imgs_val, **pred)
+    ms_foto = (time.perf_counter() - t0) * 1e3 / len(imgs_val)
+    umbrales = elegir_umbrales(preds_val, etq_val, n_cl)
+    preds_te = preds_val
+    if a.split != "val":
+        t0 = time.perf_counter()
+        preds_te = predecir(modelo, imgs_te, **pred)
+        ms_foto = (time.perf_counter() - t0) * 1e3 / len(imgs_te)
     if a.teselas:
         ul = ap_desde_predicciones(preds_te, etq_te, nombres)
         velocidad = {"por_imagen": ms_foto}
@@ -256,8 +267,8 @@ def main():
         "pesos": str(a.pesos), "split": a.split,
         "imgsz": None if a.teselas else a.imgsz,   # con teselas no se usa: manda --lado-tesela
         "dispositivo": disp, "nombres": nombres,
-        "teselas": ({"lado_largo": a.teselas, "lado": a.lado_tesela, "solape": a.solape}
-                    if a.teselas else None),
+        "teselas": ({"lado_largo": a.teselas, "lado": a.lado_tesela, "solape": a.solape,
+                     "ampliacion_max": a.ampliacion_max or None} if a.teselas else None),
         "n_imagenes": len(imgs_te), "n_objetos": int(reales.sum()), "umbrales": umbrales,
         "ultralytics": ul,
         "propias": prf_desde_matriz(M),

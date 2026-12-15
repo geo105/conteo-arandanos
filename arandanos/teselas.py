@@ -20,9 +20,15 @@ from __future__ import annotations
 import numpy as np
 
 
-def factor_escala(ancho: int, alto: int, lado_largo: int) -> float:
-    """Factor que lleva la imagen a la escala de trabajo (lado mayor = lado_largo)."""
-    return lado_largo / max(ancho, alto)
+def factor_escala(ancho: int, alto: int, lado_largo: int, ampliacion_max: float | None = None) -> float:
+    """Factor que lleva la imagen a la escala de trabajo (lado mayor = lado_largo).
+
+    Con `ampliacion_max`, una foto chica no se amplía más que ese factor: sin
+    tope, una foto de 782 px se llevaría a 3072 px (casi 4 veces) y sus frutos
+    quedarían mucho más grandes que los que el modelo vio al entrenar.
+    """
+    s = lado_largo / max(ancho, alto)
+    return min(s, ampliacion_max) if ampliacion_max else s
 
 
 def _cortes_1d(largo: int, lado: int, solape: int):
@@ -86,17 +92,19 @@ def en_nucleo(cajas: np.ndarray, nucleo) -> np.ndarray:
 
 def predecir_teselas(modelo, imagen_bgr: np.ndarray, lado_largo: int, lado: int = 1024, solape: int = 256,
                      conf: float = 0.001, iou: float = 0.6, max_det: int = 1000, dispositivo="0",
-                     lote: int = 8) -> dict:
+                     lote: int = 8, ampliacion_max: float | None = None) -> dict:
     """Detecta en una foto completa recorriéndola por ventanas.
 
     Devuelve un dict con cajas (en píxeles de la foto original), conf y clases.
+    Si la foto, ya escalada, cabe en una ventana, Ultralytics la lleva igual a
+    `lado` px al predecir: ese es el mínimo de ampliación efectivo.
     """
     import cv2
     import torch
     from torchvision.ops import batched_nms
 
     alto, ancho = imagen_bgr.shape[:2]
-    s = factor_escala(ancho, alto, lado_largo)
+    s = factor_escala(ancho, alto, lado_largo, ampliacion_max)
     interp = cv2.INTER_AREA if s < 1 else cv2.INTER_LINEAR
     img = cv2.resize(imagen_bgr, (round(ancho * s), round(alto * s)), interpolation=interp)
     lista = ventanas(img.shape[1], img.shape[0], lado, solape)
