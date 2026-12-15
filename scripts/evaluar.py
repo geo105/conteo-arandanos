@@ -24,7 +24,8 @@ import numpy as np
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 from arandanos.metricas import (aciertos_por_iou, emparejar, error_conteo,  # noqa: E402
-                                matriz_confusion_imagen, prf_desde_matriz, xywhn_a_xyxy)
+                                matriz_confusion_imagen, prf_desde_matriz, umbral_por_conteo,
+                                xywhn_a_xyxy)
 from arandanos.teselas import predecir_teselas  # noqa: E402
 
 UMBRALES = np.round(np.arange(0.05, 0.91, 0.05), 2)
@@ -129,6 +130,13 @@ def elegir_umbrales(preds, etiquetas, n_clases):
     return umbrales
 
 
+def elegir_umbrales_conteo(preds, etiquetas, n_clases):
+    """Por clase: el umbral que minimiza el error de conteo por foto en validación."""
+    return [umbral_por_conteo([p["conf"][p["clases"] == c] for p in preds],
+                              [int((etq[:, 0] == c).sum()) for etq in etiquetas], UMBRALES)[0]
+            for c in range(n_clases)]
+
+
 def filtrar(p, umbrales):
     u = np.asarray(umbrales)[p["clases"]] if len(p["clases"]) else np.zeros(0)
     m = p["conf"] >= u
@@ -180,7 +188,8 @@ def tabla_md(res):
         modo = f"Inferencia: {v.get('inference', float('nan')):.1f} ms/imagen a {res['imgsz']} px"
     return ("\n".join(filas) +
             f"\n\n{NOMBRE_SPLIT[res['split']].capitalize()}: {res['n_imagenes']} imágenes, "
-            f"{res['n_objetos']} arándanos anotados. Umbral por clase elegido en validación: " +
+            f"{res['n_objetos']} arándanos anotados. Umbral por clase elegido en validación"
+            f"{' por error de conteo' if res.get('criterio_umbral') == 'conteo' else ''}: " +
             ", ".join(f"{nm} {u:.2f}" for nm, u in zip(n, res["umbrales"])) +
             f". {modo} en {res['dispositivo']}.\n")
 
@@ -201,6 +210,8 @@ def main():
     ap.add_argument("--solape", type=int, default=256)
     ap.add_argument("--ampliacion-max", type=float, default=0,
                     help="con teselas, cuántas veces como máximo se amplía una foto chica (0 = sin tope)")
+    ap.add_argument("--criterio", choices=["f1", "conteo"], default="f1",
+                    help="umbral por clase que maximiza F1 (detectar) o minimiza el error de conteo (contar)")
     a = ap.parse_args()
     if a.actualizar_readme and a.split != "test":
         ap.error("--actualizar-readme solo tiene sentido con --split test")
@@ -235,7 +246,8 @@ def main():
     t0 = time.perf_counter()
     preds_val = predecir(modelo, imgs_val, **pred)
     ms_foto = (time.perf_counter() - t0) * 1e3 / len(imgs_val)
-    umbrales = elegir_umbrales(preds_val, etq_val, n_cl)
+    elegir = elegir_umbrales_conteo if a.criterio == "conteo" else elegir_umbrales
+    umbrales = elegir(preds_val, etq_val, n_cl)
     preds_te = preds_val
     if a.split != "val":
         t0 = time.perf_counter()
@@ -270,6 +282,7 @@ def main():
         "teselas": ({"lado_largo": a.teselas, "lado": a.lado_tesela, "solape": a.solape,
                      "ampliacion_max": a.ampliacion_max or None} if a.teselas else None),
         "n_imagenes": len(imgs_te), "n_objetos": int(reales.sum()), "umbrales": umbrales,
+        "criterio_umbral": a.criterio,
         "ultralytics": ul,
         "propias": prf_desde_matriz(M),
         "matriz_confusion": M.tolist(),

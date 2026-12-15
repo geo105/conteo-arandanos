@@ -1,0 +1,109 @@
+{
+  "pesos": "runs/yolo11m_teselas2560/weights/best.pt",
+  "split": "test",
+  "imgsz": null,
+  "dispositivo": "CPU",
+  "nombres": [
+    "verde",
+    "maduro"
+  ],
+  "teselas": {
+    "lado_largo": 3072,
+    "lado": 1024,
+    "solape": 256,
+    "ampliacion_max": 2.0
+  },
+  "n_imagenes": 21,
+  "n_objetos": 2644,
+  "umbrales": [
+    0.2,
+    0.45
+  ],
+  "criterio_umbral": "conteo",
+  "ultralytics": {
+    "global": {
+      "precision": 0.9065500480496573,
+      "recall": 0.8220279027598795,
+      "map50": 0.897857431360362,
+      "map50_95": 0.5631546713304506
+    },
+    "por_clase": {
+      "verde": {
+        "precision": 0.9277965903006864,
+        "recall": 0.810560187214014,
+        "ap50": 0.8963932804476222,
+        "ap50_95": 0.5666087876940743
+      },
+      "maduro": {
+        "precision": 0.8853035057986284,
+        "recall": 0.8334956183057449,
+        "ap50": 0.8993215822731017,
+        "ap50_95": 0.559700554966827
+      }
+    }
+  },
+  "propias": {
+    "por_clase": [
+      {
+        "tp": 1403,
+        "fp": 247,
+        "fn": 214,
+        "precision": 0.8503030303030303,
+        "recall": 0.8676561533704391,
+        "f1": 0.8588919498010409
+      },
+      {
+        "tp": 850,
+        "fp": 118,
+        "fn": 177,
+        "precision": 0.878099173553719,
+        "recall": 0.8276533592989289,
+        "f1": 0.8521303258145364
+      }
+    ],
+    "micro": {
+      "tp": 2253,
+      "fp": 365,
+      "fn": 391,
+      "precision": 0.8605805958747135,
+      "recall": 0.8521180030257186,
+      "f1": 0.8563283922462943
+    }
+  },
+  "matriz_confusion": [
+    [
+      1403,
+      25,
+      189
+    ],
+    [
+      22,
+      850,
+      155
+    ],
+    [
+      225,
+      93,
+      0
+    ]
+  ],
+  "conteo": {
+    "por_clase": {
+      "verde": {
+        "mae": 4.809523809523809,
+        "error_relativo": 0.14112964192784064
+      },
+      "maduro": {
+        "mae": 3.761904761904762,
+        "error_relativo": 0.12043391989337031
+      }
+    },
+    "total": {
+      "mae": 4.666666666666667,
+      "error_relativo": 0.05184654912382235
+    }
+  },
+  "velocidad_ms": {
+    "por_imagen": 4675.875489952367
+  }
+}

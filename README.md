@@ -2,7 +2,7 @@
 
 Detector de arándanos en fotos de campo que separa fruto **verde** y **maduro** y cuenta cuántos hay de cada uno por imagen. Los frutos son pequeños, están amontonados y muchos aparecen tapados por hojas, así que el repositorio cuida cuatro cosas además del entrenamiento:
 
-- **Evaluación honesta:** el umbral de confianza se elige por clase en validación; los modelos se comparan solo en validación y la prueba se corre una vez, al final, con la configuración ya fijada, y las diferencias entre modelos se ponen a prueba con bootstrap.
+- **Evaluación honesta:** el umbral de confianza se elige por clase en validación, según el uso (máximo F1 para detectar, mínimo error de conteo para contar); los modelos se comparan solo en validación y la prueba se corre una vez, al final, con la configuración ya fijada, y las diferencias entre modelos se ponen a prueba con bootstrap.
 - **Métricas desde la matriz de confusión:** precisión, recall y F1 salen de una matriz de confusión de detección construida a mano (`arandanos/metricas.py`, con pruebas unitarias), y el conteo se evalúa con su error absoluto medio por imagen.
 - **Objetos pequeños y tapados:** un análisis de errores mostró que el recall más bajo estaba en los frutos de menos de 12 px (0,54) y en los tapados por hojas (0,73). Inferir por teselas (`arandanos/teselas.py`) los subió a 0,76 y 0,79.
 - **Velocidad según el hardware:** se mide en PyTorch FP32 y FP16 en GPU, en CPU y exportado a ONNX Runtime, y se ofrece una variante rápida para cuando importa más la latencia.
@@ -33,6 +33,8 @@ Qué dice la matriz:
 - **El error principal sigue siendo no detectar:** 420 frutos (16 %), sobre todo en racimos muy densos. En la foto más cargada (549 frutos) el modelo cuenta 484. El total por foto se desvía en promedio 9,4 % del real ([conteo_por_imagen.csv](resultados/conteo_por_imagen.csv)).
 - Hay 195 detecciones sin fruto anotado (falsos positivos), menos de la mitad que los no detectados, coherente con una precisión (0,90) mayor que el recall (0,83).
 
+**Para contar, otros umbrales.** Los de arriba maximizan el F1. Si lo que importa es cuántos frutos hay, los umbrales elegidos en validación por error de conteo (verde 0,20, maduro 0,45) bajan el error de 11,6 a **4,7 frutos por foto (5,2 %)**, a cambio de 0,006 de F1 (punto 6).
+
 ### Cómo se mejoró
 
 La primera versión (YOLO11s con la foto entera a 1280 px) dio en prueba F1 0,820, mAP@0.5 0,837 y un error de conteo de 17,8 frutos por foto. Para mejorarla sin agregar datos:
@@ -58,12 +60,13 @@ Lo que se aprendió: casi toda la ganancia viene de que el modelo *vea* la foto 
 |---|---|---|---|---|---|---|---|
 | v1: YOLO11s a 1280 px | 0.877 | 0.770 | 0.820 | 0.837 | 0.509 | 17.8 | 26 ms |
 | Rápida: YOLO11s a 1920 px | 0.894 | 0.813 | 0.852 | 0.876 | 0.548 | 12.0 | 57 ms |
-| YOLO11m por teselas, sin tope | 0.876 | **0.829** | 0.852 | 0.892 | 0.556 | **10.9** | 556 ms |
+| YOLO11m por teselas, sin tope | 0.876 | 0.829 | 0.852 | 0.892 | 0.556 | 10.9 | 556 ms |
 | **Principal: teselas, ampliación máxima 2×** | **0.902** | 0.825 | **0.862** | **0.898** | **0.563** | 11.6 | ~450 ms* |
+| Principal con umbrales para contar | 0.861 | **0.852** | 0.856 | **0.898** | **0.563** | **4.7** | ~450 ms* |
 
 *Estimado: en CPU tarda un 20 % menos que sin tope (4,8 frente a 6,0 s por foto), porque las fotos chicas generan menos ventanas; falta medirlo en GPU.
 
-Las tres primeras se fijaron en validación antes de mirar la prueba. El tope de ampliación salió de mirar la prueba (punto 4) y por eso se eligió solo en validación (punto 5). Métricas: [v1](resultados/v1_yolo11s_1280/), [rápida](resultados/rapido_yolo11s_1920/), [sin tope](resultados/teselas_sin_tope/).
+Las tres primeras se fijaron en validación antes de mirar la prueba. El tope de ampliación salió de mirar la prueba (punto 4) y por eso se eligió solo en validación (punto 5); los umbrales para contar, también en validación (punto 6). Métricas: [v1](resultados/v1_yolo11s_1280/), [rápida](resultados/rapido_yolo11s_1920/), [sin tope](resultados/teselas_sin_tope/).
 
 **4. ¿La mejora es real?** Con 21 fotos de prueba, parte de una diferencia puede deberse a qué fotos tocaron. [intervalos.py](scripts/intervalos.py) remuestrea las fotos 2000 veces (bootstrap pareado: los mismos remuestreos para todos los modelos) y da intervalos al 95 % ([intervalos_test.json](resultados/intervalos_test.json)):
 
@@ -74,11 +77,14 @@ Las tres primeras se fijaron en validación antes de mirar la prueba. El tope de
 | Principal − v1 | +0.042 [−0.004, +0.085] | +0.063 [−0.002, +0.122] | −6.2 [−17.8, +1.7] | 95 % · 96 % · 89 % |
 | Principal − rápida | +0.010 [−0.014, +0.026] | +0.023 [−0.010, +0.047] | −0.3 [−4.7, +3.2] | 80 % · 88 % · 52 % |
 | Principal − sin tope | +0.010 [+0.002, +0.025] | +0.006 [+0.001, +0.014] | +0.7 [−1.4, +3.0] | 100 % · 100 % · 25 % |
+| Para contar − v1 | +0.036 [−0.011, +0.082] | +0.063 [−0.002, +0.122] | −13.1 [−30.8, −2.2] | 89 % · 96 % · 100 % |
+| Para contar − principal | −0.006 [−0.010, −0.001] | igual | −6.9 [−13.7, −2.3] | 0 % · — · 100 % |
 
 - La mejora de la **rápida** sobre la v1 es firme: ningún intervalo contiene el 0, en las siete métricas.
 - La **principal** frente a la v1 mejora con seguridad la precisión (+0,025) y el mAP@0.5:0.95 (+0,057). En F1 y mAP@0.5 gana en el 95–96 % de los remuestreos, justo en el borde: con 21 fotos no se puede afirmar más.
 - **Principal y rápida no se distinguen** en ninguna métrica. La rápida es casi diez veces más rápida.
 - El **tope** mejora al teselado sin tope de forma pequeña pero consistente: gana en F1, precisión y mAP en todos los remuestreos.
+- Con los **umbrales para contar**, la mejora en conteo sí queda demostrada: frente a la v1 (−13,1 frutos por foto) y frente a los umbrales por F1 del mismo modelo (−6,9).
 
 **5. Tope de ampliación.** Foto por foto, el teselado sin tope ganaba con claridad en las fotos grandes y densas (en la de 549 frutos, la v1 cuenta 166 de menos y el teselado 52), pero perdía en 8 de las 10 fotos de 1400 px o menos. Al llevar toda foto a 3072 px, una de 782 px queda ampliada casi 4 veces y sus frutos pasan a medir 100–230 px, mucho más que los que el modelo vio al entrenar. Como la idea salió de la prueba, el tope (`--ampliacion-max`) se eligió solo en validación, con una regla fijada antes de ver los números: adoptarlo si sube el F1 sin bajar el mAP@0.5, y entre los que lo cumplan, el de mayor F1 ([métricas](resultados/validacion/)).
 
@@ -88,7 +94,15 @@ Las tres primeras se fijaron en validación antes de mirar la prueba. El tope de
 | mAP@0.5 | 0.887 | 0.888 | 0.891 | **0.893** | 0.891 | 0.884 |
 | MAE conteo | **8.2** | 10.4 | 10.2 | 10.2 | 11.5 | 9.9 |
 
-Con 2× y medido una sola vez en prueba, las fotos chicas peores que la v1 bajan de 8 a 4 de 10, y en las grandes, que el tope no toca, el F1 casi no cambia. El costo está en el conteo: al cambiar las fotos chicas, el umbral de maduros que mejor F1 da en validación sube de 0,45 a 0,50, y con él las fotos más densas pierden algunos frutos. El MAE pasa de 10,9 a 11,6 en prueba, una diferencia que no es significativa. Si lo que importa es contar, conviene elegir los umbrales por error de conteo y no por F1, y medirlo en validación.
+Con 2× y medido una sola vez en prueba, las fotos chicas peores que la v1 bajan de 8 a 4 de 10, y en las grandes, que el tope no toca, el F1 casi no cambia. El costo está en el conteo: al cambiar las fotos chicas, el umbral de maduros que mejor F1 da en validación sube de 0,45 a 0,50, y con él las fotos más densas pierden algunos frutos. El MAE pasa de 10,9 a 11,6 en prueba, una diferencia que no es significativa. Si lo que importa es contar, conviene elegir los umbrales por error de conteo y no por F1 (punto 6).
+
+**6. Umbrales para contar.** El F1 premia que cada caja esté en su fruto; para estimar cosecha importa el total por foto. Con una regla fijada antes de ver números, se eligió en validación, por clase, el umbral que minimiza el error de conteo por foto (`--criterio conteo`, misma rejilla de 0,05 a 0,90; con empate, el más alto). Salieron verde 0,20 (antes 0,35) y maduro 0,45 (antes 0,50). Medido una sola vez en prueba:
+
+- El error de conteo baja de 11,6 a 4,7 frutos por foto y el relativo, de 9,4 % a 5,2 %. Mejora en 16 de las 21 fotos y empeora en 4.
+- El F1 baja de 0,862 a 0,856: la precisión cae de 0,90 a 0,86 y el recall sube de 0,83 a 0,85. El mAP no cambia, porque no depende del umbral.
+- El criterio no mira dónde están las cajas: un falso positivo compensa un fruto perdido, también entre clases. En la foto de 549 frutos el total sale exacto, pero con 18 verdes de más y 18 maduros de menos. Por clase, el error es de 4,8 frutos por foto en verdes y 3,8 en maduros.
+
+Regla práctica: umbrales por F1 para ubicar frutos en la imagen y umbrales por conteo para estimar cuántos hay ([métricas](resultados/umbrales_conteo/)).
 
 ### Velocidad
 
@@ -124,8 +138,10 @@ python scripts/entrenar.py --datos datos/blueberrydcm_2c_teselas2560/data.yaml \
        --modelo yolo11m.pt --imgsz 1024 --batch 4 --epocas 100 --nombre yolo11m_teselas2560
 python scripts/evaluar.py --pesos runs/yolo11m_teselas2560/weights/best.pt --teselas 3072 \
        --ampliacion-max 2 --actualizar-readme
+python scripts/evaluar.py --pesos runs/yolo11m_teselas2560/weights/best.pt --teselas 3072 \
+       --ampliacion-max 2 --criterio conteo --salida resultados/umbrales_conteo   # umbrales para contar
 python scripts/inferir.py --pesos runs/yolo11m_teselas2560/weights/best.pt --teselas 3072 --ampliacion-max 2 \
-       --conf 0.35 0.50 --fuente datos/blueberrydcm_2c/images/test   # umbrales que dio evaluar.py
+       --conf 0.35 0.50 --fuente datos/blueberrydcm_2c/images/test   # 0.20 0.45 para contar
 
 # Variante rápida: YOLO11s con la foto entera a 1920 px
 python scripts/entrenar.py --modelo yolo11s.pt --imgsz 1920 --batch 2 --epocas 200
@@ -139,7 +155,7 @@ python scripts/evaluar.py --pesos <best.pt> --split val --salida runs/comparacio
 python scripts/analizar_errores.py --pesos <best.pt> --conf 0.35 0.50 [--teselas 3072 --ampliacion-max 2]
 python scripts/intervalos.py --metricas resultados/v1_yolo11s_1280/metricas_test.json \
        resultados/rapido_yolo11s_1920/metricas_test.json resultados/teselas_sin_tope/metricas_test.json \
-       resultados/metricas_test.json                                                  # bootstrap
+       resultados/metricas_test.json resultados/umbrales_conteo/metricas_test.json    # bootstrap
 python -m pytest -q                                    # pruebas de métricas y teselado
 ```
 
@@ -186,11 +202,11 @@ La foto se lleva a un lado mayor fijo (3072 px), sin ampliarla más de 2 veces, 
 │   ├── inferir.py          Imágenes anotadas con el conteo por clase y conteos.csv
 │   └── velocidad.py        Latencia en GPU FP32/FP16, CPU y ONNX Runtime
 ├── tests/                  Pruebas unitarias de métricas, teselado y lectura del dataset (pytest)
-├── resultados/             Métricas de prueba (principal, sin tope, rápida y v1), intervalos de confianza y experimentos en validación
+├── resultados/             Métricas de prueba (principal, umbrales para contar, sin tope, rápida y v1), intervalos y experimentos en validación
 ├── Dockerfile, docker-compose.yml, .dockerignore
 └── requirements.txt
 ```
 
 ---
 
-**English summary.** Blueberry detection and counting in field images with Ultralytics YOLO on the public BlueberryDCM dataset (ripe vs. unripe). An error analysis showed that recall was lowest for berries under 12 px after downscaling (0.54) and for occluded berries (0.73), so the final model is YOLO11m trained and run on overlapping 1024 px tiles (with a core-region rule so no berry is counted twice, and small photos upscaled at most 2x): test mAP@0.5 rose from 0.837 to 0.898, F1 from 0.820 to 0.862 and the mean counting error from 17.8 to 11.6 berries per image; recall on small berries rose to 0.76 and on occluded ones to 0.79. Configurations were compared on the validation split only and each test configuration was run once. A paired bootstrap over the 21 test images confirms the gain of the fast variant over v1 and of the upscaling cap over the uncapped tiled model; the final model's gain over v1 is significant in precision and mAP@0.5:0.95 and borderline in F1 and mAP@0.5. Precision, recall and F1 come from a hand-built detection confusion matrix (unit-tested) cross-checked against Ultralytics; a faster YOLO11s variant at 1920 px and a GPU/CPU/ONNX latency benchmark are included. Code under MIT license; the dataset (CC BY-NC 4.0) is downloaded, not redistributed, apart from one annotated sample image.
+**English summary.** Blueberry detection and counting in field images with Ultralytics YOLO on the public BlueberryDCM dataset (ripe vs. unripe). An error analysis showed that recall was lowest for berries under 12 px after downscaling (0.54) and for occluded berries (0.73), so the final model is YOLO11m trained and run on overlapping 1024 px tiles (with a core-region rule so no berry is counted twice, and small photos upscaled at most 2x): test mAP@0.5 rose from 0.837 to 0.898, F1 from 0.820 to 0.862 and the mean counting error from 17.8 to 11.6 berries per image; recall on small berries rose to 0.76 and on occluded ones to 0.79. Configurations were compared on the validation split only and each test configuration was run once. A paired bootstrap over the 21 test images confirms the gain of the fast variant over v1 and of the upscaling cap over the uncapped tiled model; the final model's gain over v1 is significant in precision and mAP@0.5:0.95 and borderline in F1 and mAP@0.5. With per-class thresholds chosen on validation to minimise counting error instead of maximising F1, the mean counting error drops to 4.7 berries per image (5.2 %), significantly below v1 and the F1-tuned thresholds, at a cost of 0.006 F1. Precision, recall and F1 come from a hand-built detection confusion matrix (unit-tested) cross-checked against Ultralytics; a faster YOLO11s variant at 1920 px and a GPU/CPU/ONNX latency benchmark are included. Code under MIT license; the dataset (CC BY-NC 4.0) is downloaded, not redistributed, apart from one annotated sample image.

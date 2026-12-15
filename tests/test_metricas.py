@@ -2,7 +2,8 @@ import numpy as np
 import pytest
 
 from arandanos.metricas import (aciertos_por_iou, emparejar, error_conteo, iou_matriz,
-                                matriz_confusion_imagen, prf_desde_matriz, xywhn_a_xyxy)
+                                matriz_confusion_imagen, prf_desde_matriz, umbral_por_conteo,
+                                xywhn_a_xyxy)
 
 
 def test_aciertos_por_iou_respeta_clase_y_umbral():
@@ -67,6 +68,14 @@ def test_error_conteo():
     e = error_conteo([10, 0, 4], [8, 1, 4])
     assert e["mae"] == pytest.approx(1.0)
     assert e["error_relativo"] == pytest.approx((0.2 + 0 + 0) / 3)
+
+
+def test_umbral_por_conteo():
+    confs = [[0.9, 0.8, 0.3], [0.7, 0.2]]          # 2 imágenes
+    # con 0.5 se cuentan 2 y 1 (reales 2 y 1): error 0; con 0.25 se cuentan 3 y 1
+    assert umbral_por_conteo(confs, [2, 1], [0.25, 0.5, 0.75]) == (0.5, 0.0)
+    # empate: con 0.25 se cuentan 2 y 2, con 0.5, 1 y 1 (reales 2 y 1): error 0.5 en ambos; gana el más alto
+    assert umbral_por_conteo([[0.9, 0.3], [0.9, 0.3]], [2, 1], [0.25, 0.5]) == (0.5, 0.5)
 
 
 def test_xywhn_a_xyxy():

@@ -132,6 +132,25 @@ def error_conteo(conteos_reales, conteos_predichos) -> dict:
     return {"mae": float(err.mean()), "error_relativo": float(rel.mean())}
 
 
+def umbral_por_conteo(confianzas, reales, umbrales) -> tuple[float, float]:
+    """Umbral de confianza que minimiza el error absoluto medio del conteo por imagen.
+
+    `confianzas` tiene una entrada por imagen con las confianzas de las
+    detecciones de una clase, y `reales`, cuántos frutos de esa clase hay en
+    cada imagen. No mira dónde están las cajas: un falso positivo puede
+    compensar un fruto perdido, que para contar está bien y para detectar no.
+    Con empate gana el umbral más alto. Devuelve (umbral, mae).
+    """
+    y = np.asarray(reales, dtype=float)
+    mejor = None
+    for u in umbrales:
+        yh = np.array([np.count_nonzero(np.asarray(c) >= u) for c in confianzas], dtype=float)
+        mae = float(np.abs(yh - y).mean()) if y.size else 0.0
+        if mejor is None or mae <= mejor[1] + 1e-12:
+            mejor = (float(u), mae)
+    return mejor
+
+
 def xywhn_a_xyxy(xywhn: np.ndarray, ancho: int, alto: int) -> np.ndarray:
     """Etiquetas YOLO normalizadas (xc, yc, w, h) a cajas xyxy en píxeles."""
     a = np.asarray(xywhn, dtype=float).reshape(-1, 4)

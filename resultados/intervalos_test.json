@@ -227,6 +227,62 @@
           0.11469531239732496
         ]
       }
+    },
+    "umbrales_conteo": {
+      "json": "resultados/umbrales_conteo/metricas_test.json",
+      "umbrales": [
+        0.2,
+        0.45
+      ],
+      "precision": {
+        "valor": 0.8605805958747135,
+        "ic95": [
+          0.841383340129113,
+          0.885068763420448
+        ]
+      },
+      "recall": {
+        "valor": 0.8521180030257186,
+        "ic95": [
+          0.8313695293072703,
+          0.8739470311161642
+        ]
+      },
+      "f1": {
+        "valor": 0.8563283922462943,
+        "ic95": [
+          0.8379062252949288,
+          0.8769414063042783
+        ]
+      },
+      "map50": {
+        "valor": 0.897857431360362,
+        "ic95": [
+          0.8750681811658156,
+          0.9216751229370526
+        ]
+      },
+      "map50_95": {
+        "valor": 0.5631546713304506,
+        "ic95": [
+          0.5143824382015644,
+          0.6251641122568916
+        ]
+      },
+      "mae": {
+        "valor": 4.666666666666667,
+        "ic95": [
+          2.857142857142857,
+          6.714285714285714
+        ]
+      },
+      "error_relativo": {
+        "valor": 0.05184654912382235,
+        "ic95": [
+          0.03619171233472896,
+          0.06860708620020176
+        ]
+      }
     }
   },
   "diferencias": {
@@ -425,33 +481,98 @@
         "remuestreos_a_favor": 0.5885
       }
     },
-    "principal - rapido_yolo11s_1920": {
+    "umbrales_conteo - v1_yolo11s_1280": {
       "precision": {
-        "valor": 0.008054736454901734,
+        "valor": -0.01630274463325032,
         "ic95": [
-          -0.005949135077163212,
-          0.01705084332851619
+          -0.03663088744968838,
+          -0.0010101477171618727
         ],
-        "excluye_cero": false,
-        "remuestreos_a_favor": 0.896
+        "excluye_cero": true,
+        "remuestreos_a_favor": 0.0185
       },
       "recall": {
-        "valor": 0.012102874432677768,
+        "valor": 0.08169440242057491,
         "ic95": [
-          -0.02562121417088696,
-          0.036544507596947814
+          0.003623458886479705,
+          0.15088267767356917
         ],
-        "excluye_cero": false,
-        "remuestreos_a_favor": 0.73
+        "excluye_cero": true,
+        "remuestreos_a_favor": 0.9905
       },
       "f1": {
-        "valor": 0.010285768694524244,
+        "valor": 0.036114983750220264,
         "ic95": [
-          -0.014138338677763021,
-          0.026319919390850433
+          -0.011279416290017802,
+          0.08205684823772355
         ],
         "excluye_cero": false,
-        "remuestreos_a_favor": 0.796
+        "remuestreos_a_favor": 0.8875
+      },
+      "map50": {
+        "valor": 0.06344471594739542,
+        "ic95": [
+          -0.0024433528733837193,
+          0.12163059809536299
+        ],
+        "excluye_cero": false,
+        "remuestreos_a_favor": 0.9555
+      },
+      "map50_95": {
+        "valor": 0.057293832050870686,
+        "ic95": [
+          0.0015730341561650514,
+          0.0937331648352772
+        ],
+        "excluye_cero": true,
+        "remuestreos_a_favor": 0.981
+      },
+      "mae": {
+        "valor": -13.095238095238095,
+        "ic95": [
+          -30.761904761904763,
+          -2.1892857142857203
+        ],
+        "excluye_cero": true,
+        "remuestreos_a_favor": 1.0
+      },
+      "error_relativo": {
+        "valor": -0.045663917434103515,
+        "ic95": [
+          -0.07979873043363052,
+          -0.0164942612442181
+        ],
+        "excluye_cero": true,
+        "remuestreos_a_favor": 0.9995
+      }
+    },
+    "umbrales_conteo - rapido_yolo11s_1920": {
+      "precision": {
+        "valor": -0.03339029809618055,
+        "ic95": [
+          -0.04908879328023942,
+          -0.020927872627169115
+        ],
+        "excluye_cero": true,
+        "remuestreos_a_favor": 0.0
+      },
+      "recall": {
+        "valor": 0.03895612708018159,
+        "ic95": [
+          -0.002869653669388805,
+          0.06872089930585193
+        ],
+        "excluye_cero": false,
+        "remuestreos_a_favor": 0.9585
+      },
+      "f1": {
+        "valor": 0.004674599416030878,
+        "ic95": [
+          -0.021387123442930582,
+          0.021959042282322837
+        ],
+        "excluye_cero": false,
+        "remuestreos_a_favor": 0.622
       },
       "map50": {
         "valor": 0.023347172404655447,
@@ -472,51 +593,51 @@
         "remuestreos_a_favor": 0.8445
       },
       "mae": {
-        "valor": -0.2857142857142865,
+        "valor": -7.190476190476191,
         "ic95": [
-          -4.667857142857144,
-          3.238095238095239
+          -17.38095238095238,
+          -0.5702380952381015
         ],
-        "excluye_cero": false,
-        "remuestreos_a_favor": 0.5225
+        "excluye_cero": true,
+        "remuestreos_a_favor": 0.9885
       },
       "error_relativo": {
-        "valor": 0.02106816080583196,
+        "valor": -0.0207730312006785,
         "ic95": [
-          -0.0018258106925218766,
-          0.04175705886283801
+          -0.048194539061208845,
+          0.004879358984479886
         ],
         "excluye_cero": false,
-        "remuestreos_a_favor": 0.0355
+        "remuestreos_a_favor": 0.947
       }
     },
-    "principal - teselas_sin_tope": {
+    "umbrales_conteo - teselas_sin_tope": {
       "precision": {
-        "valor": 0.026226908381067338,
+        "valor": -0.015218126170014945,
         "ic95": [
-          0.010949892105778005,
-          0.05342310220148467
+          -0.033634832669978,
+          0.0150046479512009
+        ],
+        "excluye_cero": false,
+        "remuestreos_a_favor": 0.1215
+      },
+      "recall": {
+        "valor": 0.0226928895612708,
+        "ic95": [
+          0.01151783007732483,
+          0.03253360029679931
         ],
         "excluye_cero": true,
         "remuestreos_a_favor": 1.0
       },
-      "recall": {
-        "valor": -0.004160363086233021,
+      "f1": {
+        "valor": 0.00434704026494237,
         "ic95": [
-          -0.007943287084437414,
-          0.0018942553514168774
+          -0.003676592672567705,
+          0.01795392469039592
         ],
         "excluye_cero": false,
-        "remuestreos_a_favor": 0.067
-      },
-      "f1": {
-        "valor": 0.009958209543435736,
-        "ic95": [
-          0.0020284425364392594,
-          0.02499414999466035
-        ],
-        "excluye_cero": true,
-        "remuestreos_a_favor": 0.9955
+        "remuestreos_a_favor": 0.806
       },
       "map50": {
         "valor": 0.005755627895414617,
@@ -537,22 +658,87 @@
         "remuestreos_a_favor": 0.999
       },
       "mae": {
-        "valor": 0.7142857142857135,
+        "valor": -6.190476190476191,
         "ic95": [
-          -1.4285714285714288,
-          3.0476190476190474
+          -11.809523809523808,
+          -1.9511904761904828
         ],
-        "excluye_cero": false,
-        "remuestreos_a_favor": 0.2515
+        "excluye_cero": true,
+        "remuestreos_a_favor": 0.999
       },
       "error_relativo": {
-        "valor": 0.0030330713427181577,
+        "valor": -0.0388081206637923,
         "ic95": [
-          -0.0194915249723137,
-          0.02606526559514438
+          -0.06468837733158127,
+          -0.009595296244435761
+        ],
+        "excluye_cero": true,
+        "remuestreos_a_favor": 0.9955
+      }
+    },
+    "umbrales_conteo - principal": {
+      "precision": {
+        "valor": -0.04144503455108228,
+        "ic95": [
+          -0.04897517831038877,
+          -0.03298637719145626
+        ],
+        "excluye_cero": true,
+        "remuestreos_a_favor": 0.0
+      },
+      "recall": {
+        "valor": 0.026853252647503822,
+        "ic95": [
+          0.015622875388500388,
+          0.037128142607701635
+        ],
+        "excluye_cero": true,
+        "remuestreos_a_favor": 1.0
+      },
+      "f1": {
+        "valor": -0.0056111692784933664,
+        "ic95": [
+          -0.010209143615675024,
+          -0.001459195169738285
+        ],
+        "excluye_cero": true,
+        "remuestreos_a_favor": 0.0035
+      },
+      "map50": {
+        "valor": 0.0,
+        "ic95": [
+          0.0,
+          0.0
         ],
         "excluye_cero": false,
-        "remuestreos_a_favor": 0.3945
+        "remuestreos_a_favor": 0.0
+      },
+      "map50_95": {
+        "valor": 0.0,
+        "ic95": [
+          0.0,
+          0.0
+        ],
+        "excluye_cero": false,
+        "remuestreos_a_favor": 0.0
+      },
+      "mae": {
+        "valor": -6.904761904761904,
+        "ic95": [
+          -13.666666666666668,
+          -2.3321428571428635
+        ],
+        "excluye_cero": true,
+        "remuestreos_a_favor": 0.9995
+      },
+      "error_relativo": {
+        "valor": -0.04184119200651046,
+        "ic95": [
+          -0.06392211633404045,
+          -0.019446629687887327
+        ],
+        "excluye_cero": true,
+        "remuestreos_a_favor": 0.9995
       }
     }
   }
