@@ -115,8 +115,12 @@ Con Docker (requiere NVIDIA Container Toolkit):
 ```bash
 docker compose build
 docker compose run --rm yolo python scripts/preparar_datos.py
-docker compose run --rm yolo python scripts/entrenar.py --batch 4
+docker compose run --rm yolo python scripts/preparar_teselas.py
+docker compose run --rm yolo python scripts/entrenar.py --datos datos/blueberrydcm_2c_teselas2560/data.yaml \
+       --modelo yolo11m.pt --imgsz 1024 --batch 4 --epocas 100 --nombre yolo11m_teselas2560
 ```
+
+La imagen solo lleva el código (ver `.dockerignore`); `datos/`, `runs/` y `resultados/` se montan desde tu disco.
 
 ## Cómo se calculan las métricas
 
@@ -148,7 +152,7 @@ La foto se lleva a un lado mayor fijo (3072 px) y se recorre con ventanas de 102
 │   └── velocidad.py        Latencia en GPU FP32/FP16, CPU y ONNX Runtime
 ├── tests/                  Pruebas unitarias de métricas y teselado (pytest)
 ├── resultados/             Métricas del modelo principal, de la variante rápida y de cada experimento en validación
-├── Dockerfile, docker-compose.yml
+├── Dockerfile, docker-compose.yml, .dockerignore
 └── requirements.txt
 ```
 

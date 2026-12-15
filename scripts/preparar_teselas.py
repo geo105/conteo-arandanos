@@ -8,11 +8,12 @@ sigue viéndose al menos --min-visible de su caja.
 
 Así la GPU trabaja con entradas de 1024 px, pero cada arándano se ve el doble
 de grande que con la foto entera a 1280 px. La prueba NO se tesela: se evalúa
-sobre la foto completa con `evaluar.py --teselas 2560`.
+sobre la foto completa con `evaluar.py --teselas 3072` (o 2560).
 
 Uso:
   python scripts/preparar_teselas.py
-  python scripts/entrenar.py --datos datos/blueberrydcm_2c_teselas2560/data.yaml --modelo yolo11m.pt --imgsz 1024
+  python scripts/entrenar.py --datos datos/blueberrydcm_2c_teselas2560/data.yaml --modelo yolo11m.pt \
+         --imgsz 1024 --batch 4 --epocas 100 --nombre yolo11m_teselas2560
 """
 import argparse
 import sys

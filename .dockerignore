@@ -1,0 +1,12 @@
+# El contexto de build solo necesita el código; datos/ y runs/ llegan por el volumen
+# de docker-compose. Sin esto, `docker compose build` enviaría ~7 GB (.venv incluido).
+.venv/
+datos/
+runs/
+*.pt
+*.onnx
+*.engine
+.git/
+__pycache__/
+.pytest_cache/
+resultados/inferencia/

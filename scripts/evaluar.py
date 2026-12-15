@@ -253,7 +253,9 @@ def main():
     disp = (torch.cuda.get_device_name(int(a.dispositivo))
             if a.dispositivo != "cpu" and torch.cuda.is_available() else "CPU")
     res = {
-        "pesos": str(a.pesos), "split": a.split, "imgsz": a.imgsz, "dispositivo": disp, "nombres": nombres,
+        "pesos": str(a.pesos), "split": a.split,
+        "imgsz": None if a.teselas else a.imgsz,   # con teselas no se usa: manda --lado-tesela
+        "dispositivo": disp, "nombres": nombres,
         "teselas": ({"lado_largo": a.teselas, "lado": a.lado_tesela, "solape": a.solape}
                     if a.teselas else None),
         "n_imagenes": len(imgs_te), "n_objetos": int(reales.sum()), "umbrales": umbrales,

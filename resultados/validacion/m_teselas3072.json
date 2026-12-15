@@ -1,7 +1,7 @@
 {
   "pesos": "runs/yolo11m_teselas2560/weights/best.pt",
   "split": "val",
-  "imgsz": 1280,
+  "imgsz": null,
   "dispositivo": "NVIDIA GeForce RTX 4060 Laptop GPU",
   "nombres": [
     "verde",
