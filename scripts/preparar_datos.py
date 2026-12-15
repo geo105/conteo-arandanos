@@ -3,7 +3,10 @@
 
 BlueberryDCM (Lu, 2024, Zenodo, CC BY-NC 4.0): 140 fotos de plantas de arándano
 con 17 955 cajas en 4 clases: 0 Unblue_visible, 1 Unblue_occluded,
-2 Blue_visible, 3 Blue_occluded.
+2 Blue_visible, 3 Blue_occluded. Ojo: los .txt del dataset solo distinguen
+verde (id 0) de maduro (id 3); la oclusión está en los .xml, que tienen las
+mismas cajas en el mismo orden. Por eso las cajas se toman del .txt y la
+clase del .xml (arandanos/blueberrydcm.py).
 
 Modos de clases (--clases):
   4  las cuatro clases originales
@@ -18,12 +21,15 @@ import argparse
 import hashlib
 import random
 import shutil
+import sys
 import urllib.request
 from pathlib import Path
 
 URL = "https://zenodo.org/records/14002517/files/BlueberryDCM.7z?download=1"
 MD5 = "77fc808520dbe7751cb367dbd06ea32f"
 RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ))
+from arandanos.blueberrydcm import clases_de_txt  # noqa: E402
 
 MAPAS = {
     4: ({0: 0, 1: 1, 2: 2, 3: 3}, ["verde_visible", "verde_ocluido", "maduro_visible", "maduro_ocluido"]),
@@ -77,16 +83,11 @@ def pares_imagen_etiqueta(carpeta: Path):
 
 
 def remapear(txt: Path, mapa: dict) -> list:
-    lineas = []
-    for linea in txt.read_text().splitlines():
-        partes = linea.split()
-        if len(partes) != 5:
-            continue
-        c = int(float(partes[0]))
-        if c not in mapa:
-            raise ValueError(f"Clase {c} inesperada en {txt}")
-        lineas.append(" ".join([str(mapa[c]), *partes[1:]]))
-    return lineas
+    """Líneas YOLO con la caja del .txt y la clase original (0-3, del .xml) remapeada."""
+    partes = [ln.split() for ln in txt.read_text().splitlines() if ln.strip()]
+    if any(len(p) != 5 for p in partes):
+        raise ValueError(f"Línea mal formada en {txt}")
+    return [" ".join([str(mapa[int(c)]), *p[1:]]) for c, p in zip(clases_de_txt(txt), partes)]
 
 
 def main():

@@ -3,8 +3,9 @@
 
 El tamaño se mide como el lado mayor de la caja en la entrada de 1280 px (la
 foto entera reducida a 1280 de lado mayor), así es comparable entre modelos
-que miran la foto a distinta resolución. La oclusión sale de las clases
-originales de BlueberryDCM (visible/ocluido), que el modelo no ve al entrenar.
+que miran la foto a distinta resolución. La oclusión sale de las anotaciones
+.xml de BlueberryDCM (visible/ocluido), que el modelo no ve al entrenar; los
+.txt del dataset no la traen.
 
 Uso:
   python scripts/analizar_errores.py --pesos runs/yolo11s_1280_blueberrydcm_2c/weights/best.pt --conf 0.35 0.30
@@ -20,6 +21,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "scripts"))
 sys.path.insert(0, str(RAIZ))
 import evaluar as ev  # noqa: E402
+from arandanos.blueberrydcm import clases_de_txt  # noqa: E402
 from arandanos.metricas import emparejar, xywhn_a_xyxy  # noqa: E402
 
 BORDES = [0, 12, 24, np.inf]
@@ -45,9 +47,10 @@ def main():
     por_tam = np.zeros((len(ETIQUETAS), 2), dtype=int)     # aciertos, total
     por_ocl = np.zeros((2, 2), dtype=int)                   # visible, ocluido
     for img, p in zip(imgs, preds):
-        raw = np.loadtxt(crudo / f"{img.stem}.txt", ndmin=2)   # clases originales 0-3
+        raw = np.loadtxt(crudo / f"{img.stem}.txt", ndmin=2)   # cajas del dataset original
         g = xywhn_a_xyxy(raw[:, 1:5], p["ancho"], p["alto"])
-        ocluido = np.isin(raw[:, 0].astype(int), [1, 3]).astype(int)
+        c4 = clases_de_txt(crudo / f"{img.stem}.txt")           # 0-3, con la oclusión del .xml
+        ocluido = np.isin(c4, [1, 3]).astype(int)
         q, _ = ev.filtrar(p, a.conf)
         acierto = np.zeros(len(g), dtype=bool)
         for i, _j in emparejar(g, q, 0.5)[0]:

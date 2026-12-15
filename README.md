@@ -4,7 +4,7 @@ Detector de arándanos en fotos de campo que separa fruto **verde** y **maduro**
 
 - **Evaluación honesta:** el umbral de confianza se elige por clase en validación; los modelos se comparan solo en validación y la prueba se corre una vez, al final, con la configuración ya fijada.
 - **Métricas desde la matriz de confusión:** precisión, recall y F1 salen de una matriz de confusión de detección construida a mano (`arandanos/metricas.py`, con pruebas unitarias), y el conteo se evalúa con su error absoluto medio por imagen.
-- **Objetos pequeños:** un análisis de errores mostró que el modelo perdía sobre todo los frutos de menos de 12 px; la solución fue inferir por teselas (`arandanos/teselas.py`), que subió su recall de 0,54 a 0,79.
+- **Objetos pequeños y tapados:** un análisis de errores mostró que el recall más bajo estaba en los frutos de menos de 12 px (0,54) y en los tapados por hojas (0,73). Inferir por teselas (`arandanos/teselas.py`) los subió a 0,79 y 0,80.
 - **Velocidad según el hardware:** se mide en PyTorch FP32 y FP16 en GPU, en CPU y exportado a ONNX Runtime, y se ofrece una variante rápida para cuando importa más la latencia.
 
 ## Resultados
@@ -37,7 +37,7 @@ Qué dice la matriz:
 
 La primera versión (YOLO11s con la foto entera a 1280 px) dio en prueba F1 0,820, mAP@0.5 0,837 y un error de conteo de 17,8 frutos por foto. Para mejorarla sin agregar datos:
 
-**1. Diagnóstico en validación.** El recall casi no dependía de la oclusión (0,81 en frutos visibles frente a 0,79 en tapados), pero sí del tamaño: al reducir fotos de hasta 3800 px a 1280, un 17 % de los arándanos queda con menos de 12 px y ahí el recall caía a 0,54 ([analizar_errores.py](scripts/analizar_errores.py)). La referencia del dataset llega a ~91 % de mAP@0.5 trabajando a 2560 px con YOLOv8l, así que la resolución era la pista.
+**1. Diagnóstico en validación.** El recall dependía del tamaño y de la oclusión ([analizar_errores.py](scripts/analizar_errores.py)). Al reducir fotos de hasta 3800 px a 1280, un 17 % de los arándanos queda con menos de 12 px y ahí el recall caía a 0,54. Además, dos de cada tres frutos están tapados por hojas u otros frutos, y en ellos el recall era 0,73, frente a 0,93 en los visibles: el 88 % de los frutos perdidos estaban tapados. La referencia del dataset llega a ~91 % de mAP@0.5 trabajando a 2560 px con YOLOv8l, así que la resolución era la palanca más directa.
 
 **2. Experimentos, comparados solo en validación** (21 fotos, 3042 frutos; [métricas](resultados/validacion/)):
 
@@ -52,7 +52,7 @@ La primera versión (YOLO11s con la foto entera a 1280 px) dio en prueba F1 0,82
 
 Lo que se aprendió: casi toda la ganancia viene de que el modelo *vea* la foto a más resolución; entrenar a 1920 px no le ganó a inferir a 1920 px con el modelo de 1280. El TTA de Ultralytics empeora porque incluye escalas reducidas, justo lo que perjudica a los frutos chicos. Con 21 fotos de validación, diferencias de menos de 0,01 no son concluyentes.
 
-**3. Resultado.** Con el modelo por teselas, el recall en frutos de menos de 12 px subió de 0,54 a 0,79 (y en frutos tapados de 0,79 a 0,86). En prueba, frente a la v1:
+**3. Resultado.** Con el modelo por teselas, el recall en frutos de menos de 12 px subió de 0,54 a 0,79, y en frutos tapados de 0,73 a 0,80 (en los visibles, de 0,93 a 0,97). Los tapados siguen siendo la mayor fuente de pérdidas. En prueba, frente a la v1:
 
 | Versión | Precisión | Recall | F1 | mAP@0.5 | mAP@0.5:0.95 | MAE conteo | Tiempo por foto (GPU) |
 |---|---|---|---|---|---|---|---|
@@ -77,7 +77,7 @@ FP16 reduce la latencia en GPU un 37 %. En CPU, exportar a ONNX Runtime no gana 
 
 ## Datos
 
-[BlueberryDCM](https://doi.org/10.5281/zenodo.14002517) (Lu, 2024): 140 fotos RGB de plantas de arándano tomadas con celular en campo, con 17 955 cajas en cuatro clases (verde/maduro × visible/ocluido). Por defecto se agrupan en **verde** y **maduro**; `--clases 4` conserva las cuatro y `--clases 1` deja una sola para solo contar. La partición es 70/15/15 con semilla fija.
+[BlueberryDCM](https://doi.org/10.5281/zenodo.14002517) (Lu, 2024): 140 fotos RGB de plantas de arándano tomadas con celular en campo, con 17 955 cajas en cuatro clases (verde/maduro × visible/ocluido). Por defecto se agrupan en **verde** y **maduro**; `--clases 4` conserva las cuatro y `--clases 1` deja una sola para solo contar. Los `.txt` del dataset solo distinguen verde de maduro; la oclusión está en los `.xml`, que tienen las mismas cajas en el mismo orden, así que la clase se toma de ahí (`arandanos/blueberrydcm.py`). La partición es 70/15/15 con semilla fija.
 
 El dataset tiene licencia **CC BY-NC 4.0** y no se incluye en el repositorio (salvo la imagen de ejemplo anotada, con su atribución): `preparar_datos.py` lo descarga de Zenodo y verifica su MD5. Referencia del dataset: Deng, B. y Lu, Y. (2024), *Detection, counting, and maturity assessment of blueberries in canopy images using YOLOv8 and YOLOv9*, Smart Agricultural Technology. https://doi.org/10.1016/j.atech.2024.100620
 
@@ -140,6 +140,7 @@ La foto se lleva a un lado mayor fijo (3072 px) y se recorre con ventanas de 102
 
 ```
 ├── arandanos/
+│   ├── blueberrydcm.py     Clases originales (con oclusión) desde las anotaciones .xml
 │   ├── metricas.py         IoU, emparejamiento, matriz de confusión, P/R/F1, aciertos para AP y error de conteo
 │   └── teselas.py          Ventanas con núcleo, recorte de etiquetas y predicción por teselas
 ├── scripts/
@@ -150,7 +151,7 @@ La foto se lleva a un lado mayor fijo (3072 px) y se recorre con ventanas de 102
 │   ├── analizar_errores.py Recall por tamaño de fruto y por oclusión
 │   ├── inferir.py          Imágenes anotadas con el conteo por clase y conteos.csv
 │   └── velocidad.py        Latencia en GPU FP32/FP16, CPU y ONNX Runtime
-├── tests/                  Pruebas unitarias de métricas y teselado (pytest)
+├── tests/                  Pruebas unitarias de métricas, teselado y lectura del dataset (pytest)
 ├── resultados/             Métricas del modelo principal, de la variante rápida y de cada experimento en validación
 ├── Dockerfile, docker-compose.yml, .dockerignore
 └── requirements.txt
@@ -158,4 +159,4 @@ La foto se lleva a un lado mayor fijo (3072 px) y se recorre con ventanas de 102
 
 ---
 
-**English summary.** Blueberry detection and counting in field images with Ultralytics YOLO on the public BlueberryDCM dataset (ripe vs. unripe). An error analysis showed that most misses were berries under 12 px after downscaling, so the final model is YOLO11m trained and run on overlapping 1024 px tiles (with a core-region rule so no berry is counted twice): test mAP@0.5 rose from 0.837 to 0.892, F1 from 0.820 to 0.852 and the mean counting error from 17.8 to 10.9 berries per image. Configurations were compared on the validation split only and the test split was run once. Precision, recall and F1 come from a hand-built detection confusion matrix (unit-tested) cross-checked against Ultralytics; a faster YOLO11s variant at 1920 px and a GPU/CPU/ONNX latency benchmark are included. Code under MIT license; the dataset (CC BY-NC 4.0) is downloaded, not redistributed, apart from one annotated sample image.
+**English summary.** Blueberry detection and counting in field images with Ultralytics YOLO on the public BlueberryDCM dataset (ripe vs. unripe). An error analysis showed that recall was lowest for berries under 12 px after downscaling (0.54) and for occluded berries (0.73), so the final model is YOLO11m trained and run on overlapping 1024 px tiles (with a core-region rule so no berry is counted twice): test mAP@0.5 rose from 0.837 to 0.892, F1 from 0.820 to 0.852 and the mean counting error from 17.8 to 10.9 berries per image; recall on small berries rose to 0.79 and on occluded ones to 0.80. Configurations were compared on the validation split only and the test split was run once. Precision, recall and F1 come from a hand-built detection confusion matrix (unit-tested) cross-checked against Ultralytics; a faster YOLO11s variant at 1920 px and a GPU/CPU/ONNX latency benchmark are included. Code under MIT license; the dataset (CC BY-NC 4.0) is downloaded, not redistributed, apart from one annotated sample image.
