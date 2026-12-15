@@ -16,7 +16,7 @@ Detector de arándanos en fotos de campo que separa fruto **verde** y **maduro**
 | maduro | 0.902 | 0.815 | 0.856 | 0.899 | 0.560 | 5.00 |
 | **Todas** | 0.902 | 0.825 | 0.862 | 0.898 | 0.563 | 11.57 |
 
-Prueba: 21 imágenes, 2644 arándanos anotados. Umbral por clase elegido en validación: verde 0.35, maduro 0.50. Inferencia por teselas (foto a 3072 px de lado mayor, ventanas de 1024 px con 256 px de solape, ampliación máxima 2×): 4834 ms por foto en CPU.
+Prueba: 21 imágenes, 2644 arándanos anotados. Umbral por clase elegido en validación: verde 0.35, maduro 0.50. Inferencia por teselas (foto a 3072 px de lado mayor, ventanas de 1024 px con 256 px de solape, ampliación máxima 2×): 416 ms por foto en NVIDIA GeForce RTX 4060 Laptop GPU.
 <!-- RESULTADOS:FIN -->
 
 ![Matriz de confusión](resultados/matriz_confusion.png)
@@ -61,10 +61,10 @@ Lo que se aprendió: casi toda la ganancia viene de que el modelo *vea* la foto 
 | v1: YOLO11s a 1280 px | 0.877 | 0.770 | 0.820 | 0.837 | 0.509 | 17.8 | 26 ms |
 | Rápida: YOLO11s a 1920 px | 0.894 | 0.813 | 0.852 | 0.876 | 0.548 | 12.0 | 57 ms |
 | YOLO11m por teselas, sin tope | 0.876 | 0.829 | 0.852 | 0.892 | 0.556 | 10.9 | 556 ms |
-| **Principal: teselas, ampliación máxima 2×** | **0.902** | 0.825 | **0.862** | **0.898** | **0.563** | 11.6 | ~450 ms* |
-| Principal con umbrales para contar | 0.861 | **0.852** | 0.856 | **0.898** | **0.563** | **4.7** | ~450 ms* |
+| **Principal: teselas, ampliación máxima 2×** | **0.902** | 0.825 | **0.862** | **0.898** | **0.563** | 11.6 | 416 ms |
+| Principal con umbrales para contar | 0.861 | **0.852** | 0.856 | **0.898** | **0.563** | **4.7** | 416 ms |
 
-*Estimado: en CPU tarda un 20 % menos que sin tope (4,8 frente a 6,0 s por foto), porque las fotos chicas generan menos ventanas; falta medirlo en GPU.
+Con el tope, las fotos chicas generan menos ventanas: 416 ms por foto frente a 560 ms sin tope, medidos en la misma sesión.
 
 Las tres primeras se fijaron en validación antes de mirar la prueba. El tope de ampliación salió de mirar la prueba (punto 4) y por eso se eligió solo en validación (punto 5); los umbrales para contar, también en validación (punto 6). Métricas: [v1](resultados/v1_yolo11s_1280/), [rápida](resultados/rapido_yolo11s_1920/), [sin tope](resultados/teselas_sin_tope/).
 
@@ -115,7 +115,7 @@ Latencia de extremo a extremo por imagen (lectura, preprocesado, inferencia y NM
 | PyTorch FP32 | CPU | 638.8 | 1.6 |
 | ONNX Runtime | CPU | 673.1 | 1.5 |
 
-FP16 reduce la latencia en GPU un 37 %. En CPU, exportar a ONNX Runtime no gana frente a PyTorch en esta máquina. El modelo por teselas sin tope tarda unos 556 ms por foto en GPU porque procesa ~12 ventanas de 1024 px; con el tope de 2×, en CPU tarda un 20 % menos (falta repetir la medición en GPU). Datos en [velocidad.json](resultados/velocidad.json).
+FP16 reduce la latencia en GPU un 37 %. En CPU, exportar a ONNX Runtime no gana frente a PyTorch en esta máquina. El modelo por teselas sin tope tarda unos 556 ms por foto en GPU porque procesa ~12 ventanas de 1024 px; con el tope de 2×, 416 ms (un 26 % menos, medido en la misma sesión que 560 ms sin tope). Datos en [velocidad.json](resultados/velocidad.json).
 
 ## Datos
 
