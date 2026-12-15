@@ -9,10 +9,37 @@ Detector de arándanos en fotos de campo que separa fruto **verde** y **maduro**
 ## Resultados
 
 <!-- RESULTADOS:INICIO -->
-Se llenan solos al correr `python scripts/evaluar.py --pesos <best.pt> --actualizar-readme`.
+| Clase | Precisión | Recall | F1 | AP@0.5 | AP@0.5:0.95 | MAE conteo |
+|---|---|---|---|---|---|---|
+| verde | 0.877 | 0.769 | 0.819 | 0.836 | 0.513 | 11.00 |
+| maduro | 0.877 | 0.773 | 0.822 | 0.838 | 0.505 | 7.33 |
+| **Todas** | 0.877 | 0.770 | 0.820 | 0.837 | 0.509 | 17.76 |
+
+Prueba: 21 imágenes, 2644 arándanos anotados. Umbral por clase elegido en validación: verde 0.35, maduro 0.30. Inferencia: 17.9 ms/imagen a 1280 px en NVIDIA GeForce RTX 4060 Laptop GPU.
 <!-- RESULTADOS:FIN -->
 
 ![Matriz de confusión](resultados/matriz_confusion.png)
+
+Modelo: YOLO11s (9,4 M parámetros) preentrenado en COCO y ajustado 150 épocas a 1280 px con batch 4; el entrenamiento tomó 14 min en una RTX 4060 Laptop (8 GB).
+
+Qué dice la matriz:
+
+- **Casi no confunde la madurez:** solo 40 de 2644 frutos (1,5 %) salen con la clase cambiada.
+- **El error principal son frutos no detectados:** 567 (21 %), sobre todo en racimos densos y tapados por hojas. En la foto más cargada (549 frutos) el modelo cuenta 383. Por eso el conteo tiende a quedarse corto: el total por foto se desvía en promedio 9,8 % del real ([conteo_por_imagen.csv](resultados/conteo_por_imagen.csv)).
+- Hay 246 detecciones sin fruto anotado (falsos positivos), menos que los no detectados, coherente con una precisión (0,88) mayor que el recall (0,77).
+
+### Velocidad
+
+Latencia de extremo a extremo por imagen (lectura, preprocesado, inferencia y NMS), mediana sobre 10 fotos de prueba a 1280 px, en una Lenovo LOQ (RTX 4060 Laptop, Ryzen 7 7435HS):
+
+| Formato | Dispositivo | ms/imagen | img/s |
+|---|---|---|---|
+| PyTorch FP32 | GPU | 26.4 | 37.9 |
+| PyTorch FP16 | GPU | 18.4 | 54.3 |
+| PyTorch FP32 | CPU | 245.6 | 4.1 |
+| ONNX Runtime | CPU | 258.4 | 3.9 |
+
+FP16 reduce la latencia en GPU un 30 %. En CPU, exportar a ONNX Runtime no gana frente a PyTorch en esta máquina; sin GPU, el modelo procesa unas 4 fotos por segundo. Datos en [velocidad.json](resultados/velocidad.json).
 
 ## Datos
 

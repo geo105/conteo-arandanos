@@ -1,0 +1,22 @@
+[
+  {
+    "formato": "PyTorch FP32",
+    "dispositivo": "GPU",
+    "ms_por_imagen": 26.387576000047375
+  },
+  {
+    "formato": "PyTorch FP16",
+    "dispositivo": "GPU",
+    "ms_por_imagen": 18.41217100002268
+  },
+  {
+    "formato": "PyTorch FP32",
+    "dispositivo": "CPU",
+    "ms_por_imagen": 245.56852649999428
+  },
+  {
+    "formato": "ONNX Runtime",
+    "dispositivo": "CPU",
+    "ms_por_imagen": 258.3701654999686
+  }
+]
