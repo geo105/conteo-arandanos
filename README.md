@@ -2,7 +2,7 @@
 
 Detector de arándanos en fotos de campo que separa fruto **verde** y **maduro** y cuenta cuántos hay de cada uno por imagen. Los frutos son pequeños, están amontonados y muchos aparecen tapados por hojas, así que el repositorio cuida cuatro cosas además del entrenamiento:
 
-- **Evaluación honesta:** el umbral de confianza se elige por clase en validación; los modelos se comparan solo en validación y la prueba se corre una vez, al final, con la configuración ya fijada.
+- **Evaluación honesta:** el umbral de confianza se elige por clase en validación; los modelos se comparan solo en validación y la prueba se corre una vez, al final, con la configuración ya fijada, y las diferencias entre modelos se ponen a prueba con bootstrap.
 - **Métricas desde la matriz de confusión:** precisión, recall y F1 salen de una matriz de confusión de detección construida a mano (`arandanos/metricas.py`, con pruebas unitarias), y el conteo se evalúa con su error absoluto medio por imagen.
 - **Objetos pequeños y tapados:** un análisis de errores mostró que el recall más bajo estaba en los frutos de menos de 12 px (0,54) y en los tapados por hojas (0,73). Inferir por teselas (`arandanos/teselas.py`) los subió a 0,79 y 0,80.
 - **Velocidad según el hardware:** se mide en PyTorch FP32 y FP16 en GPU, en CPU y exportado a ONNX Runtime, y se ofrece una variante rápida para cuando importa más la latencia.
@@ -60,7 +60,21 @@ Lo que se aprendió: casi toda la ganancia viene de que el modelo *vea* la foto 
 | Rápida: YOLO11s a 1920 px | **0.894** | 0.813 | **0.852** | 0.876 | 0.548 | 12.0 | 57 ms |
 | **Principal: YOLO11m por teselas** | 0.876 | **0.829** | **0.852** | **0.892** | **0.556** | **10.9** | 556 ms |
 
-Las dos configuraciones nuevas se fijaron en validación antes de mirar la prueba. La rápida iguala el F1 de la principal, pero cuenta peor y tiene menos mAP; la principal es la mejor opción si se procesan fotos sueltas (medio segundo por foto) y la rápida si hay que ir en tiempo real ([métricas de la rápida](resultados/rapido_yolo11s_1920/)).
+Las dos configuraciones nuevas se fijaron en validación antes de mirar la prueba ([métricas de la rápida](resultados/rapido_yolo11s_1920/), [de la v1](resultados/v1_yolo11s_1280/)).
+
+**4. ¿La mejora es real?** Con 21 fotos de prueba, parte de una diferencia puede deberse a qué fotos tocaron. [intervalos.py](scripts/intervalos.py) remuestrea las fotos 2000 veces (bootstrap pareado: los mismos remuestreos para los tres modelos) y da intervalos al 95 % ([intervalos_test.json](resultados/intervalos_test.json)):
+
+| Comparación | F1 | mAP@0.5 | MAE conteo | Remuestreos en que gana el primero (F1 · mAP · MAE) |
+|---|---|---|---|---|
+| Rápida − v1 | +0.031 [+0.005, +0.062] | +0.040 [+0.005, +0.075] | −5.9 [−13.6, −0.9] | 100 % · 100 % · 100 % |
+| Principal − v1 | +0.032 [−0.022, +0.078] | +0.058 [−0.014, +0.116] | −6.9 [−20.4, +2.2] | 82 % · 90 % · 88 % |
+| Principal − rápida | +0.000 [−0.032, +0.020] | +0.018 [−0.021, +0.043] | −1.0 [−7.1, +4.0] | 48 % · 78 % · 61 % |
+
+- La mejora de la **rápida** sobre la v1 es firme: ningún intervalo contiene el 0, en las siete métricas.
+- La **principal** mejora más en promedio, pero con más variación de foto a foto, y sus intervalos frente a la v1 contienen el 0: es una tendencia, no una diferencia demostrada con 21 fotos.
+- **Principal y rápida no se distinguen** en F1, mAP ni conteo. La rápida tiene más precisión (diferencia significativa de 0,018) y es diez veces más rápida.
+
+Foto por foto, la principal gana con claridad en las fotos grandes y densas: en la de 549 frutos, la v1 cuenta 166 de menos y la principal 52. Pero pierde en 8 de las 10 fotos de 1400 px o menos. La causa probable es que el teselado lleva toda foto a 3072 px, y una de 782 px queda ampliada casi 4 veces. Limitar esa ampliación es la siguiente mejora a probar, eligiendo la regla en validación (la hipótesis salió de mirar la prueba, así que esa prueba ya no sirve para confirmarla sola).
 
 ### Velocidad
 
@@ -107,6 +121,8 @@ python scripts/velocidad.py --pesos runs/yolo11s_1920_blueberrydcm_2c/weights/be
 # Comparar configuraciones sin tocar la prueba, y ver qué frutos se pierden
 python scripts/evaluar.py --pesos <best.pt> --split val --salida runs/comparacion/<nombre> [--imgsz N | --teselas N]
 python scripts/analizar_errores.py --pesos <best.pt> --conf 0.35 0.45 [--teselas 3072]
+python scripts/intervalos.py --metricas resultados/v1_yolo11s_1280/metricas_test.json \
+       resultados/rapido_yolo11s_1920/metricas_test.json resultados/metricas_test.json   # bootstrap
 python -m pytest -q                                    # pruebas de métricas y teselado
 ```
 
@@ -149,14 +165,15 @@ La foto se lleva a un lado mayor fijo (3072 px) y se recorre con ventanas de 102
 │   ├── entrenar.py         Entrenamiento con Ultralytics (YOLO11 preentrenado en COCO)
 │   ├── evaluar.py          AP + métricas propias en prueba o validación, foto entera o por teselas
 │   ├── analizar_errores.py Recall por tamaño de fruto y por oclusión
+│   ├── intervalos.py       Intervalos de confianza por bootstrap y diferencias entre modelos
 │   ├── inferir.py          Imágenes anotadas con el conteo por clase y conteos.csv
 │   └── velocidad.py        Latencia en GPU FP32/FP16, CPU y ONNX Runtime
 ├── tests/                  Pruebas unitarias de métricas, teselado y lectura del dataset (pytest)
-├── resultados/             Métricas del modelo principal, de la variante rápida y de cada experimento en validación
+├── resultados/             Métricas de prueba (principal, rápida y v1), intervalos de confianza y experimentos en validación
 ├── Dockerfile, docker-compose.yml, .dockerignore
 └── requirements.txt
 ```
 
 ---
 
-**English summary.** Blueberry detection and counting in field images with Ultralytics YOLO on the public BlueberryDCM dataset (ripe vs. unripe). An error analysis showed that recall was lowest for berries under 12 px after downscaling (0.54) and for occluded berries (0.73), so the final model is YOLO11m trained and run on overlapping 1024 px tiles (with a core-region rule so no berry is counted twice): test mAP@0.5 rose from 0.837 to 0.892, F1 from 0.820 to 0.852 and the mean counting error from 17.8 to 10.9 berries per image; recall on small berries rose to 0.79 and on occluded ones to 0.80. Configurations were compared on the validation split only and the test split was run once. Precision, recall and F1 come from a hand-built detection confusion matrix (unit-tested) cross-checked against Ultralytics; a faster YOLO11s variant at 1920 px and a GPU/CPU/ONNX latency benchmark are included. Code under MIT license; the dataset (CC BY-NC 4.0) is downloaded, not redistributed, apart from one annotated sample image.
+**English summary.** Blueberry detection and counting in field images with Ultralytics YOLO on the public BlueberryDCM dataset (ripe vs. unripe). An error analysis showed that recall was lowest for berries under 12 px after downscaling (0.54) and for occluded berries (0.73), so the final model is YOLO11m trained and run on overlapping 1024 px tiles (with a core-region rule so no berry is counted twice): test mAP@0.5 rose from 0.837 to 0.892, F1 from 0.820 to 0.852 and the mean counting error from 17.8 to 10.9 berries per image; recall on small berries rose to 0.79 and on occluded ones to 0.80. Configurations were compared on the validation split only and the test split was run once; a paired bootstrap over the 21 test images confirms the gain of the fast variant over v1, while the tiled model's larger average gain is not significant with so few images. Precision, recall and F1 come from a hand-built detection confusion matrix (unit-tested) cross-checked against Ultralytics; a faster YOLO11s variant at 1920 px and a GPU/CPU/ONNX latency benchmark are included. Code under MIT license; the dataset (CC BY-NC 4.0) is downloaded, not redistributed, apart from one annotated sample image.
