@@ -57,6 +57,31 @@ def emparejar(gt_cajas, pred_cajas, umbral_iou: float = 0.5):
     return pares, [i for i in range(n_g) if i not in usados_g], [j for j in range(n_p) if j not in usados_p]
 
 
+def aciertos_por_iou(gt_cajas, gt_clases, pred_cajas, pred_clases, umbrales_iou) -> np.ndarray:
+    """Matriz booleana (n_pred, n_umbrales): ¿la predicción es un acierto a cada IoU?
+
+    Mismo criterio que usa Ultralytics para su mAP: solo se emparejan cajas de
+    la misma clase, uno a uno y de mayor a menor IoU. Sirve para calcular AP
+    cuando las predicciones no salen de `model.val` (por ejemplo, por teselas).
+    """
+    gt_clases = np.asarray(gt_clases).reshape(-1)
+    pred_clases = np.asarray(pred_clases).reshape(-1)
+    umbrales_iou = np.asarray(umbrales_iou, dtype=float)
+    correcto = np.zeros((len(pred_clases), len(umbrales_iou)), dtype=bool)
+    iou = iou_matriz(gt_cajas, pred_cajas) * (gt_clases[:, None] == pred_clases[None, :])
+    for k, u in enumerate(umbrales_iou):
+        g, p = np.nonzero(iou >= u)
+        if not len(g):
+            continue
+        pares = np.stack([g, p], axis=1)
+        if len(pares) > 1:
+            pares = pares[np.argsort(-iou[g, p], kind="stable")]
+            pares = pares[np.unique(pares[:, 1], return_index=True)[1]]
+            pares = pares[np.unique(pares[:, 0], return_index=True)[1]]
+        correcto[pares[:, 1], k] = True
+    return correcto
+
+
 def matriz_confusion_imagen(gt_cajas, gt_clases, pred_cajas, pred_clases, n_clases: int,
                             umbral_iou: float = 0.5) -> np.ndarray:
     """Matriz (n_clases+1, n_clases+1) de una imagen; la última fila/columna es el fondo."""

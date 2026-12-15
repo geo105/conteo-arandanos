@@ -2,21 +2,21 @@
   {
     "formato": "PyTorch FP32",
     "dispositivo": "GPU",
-    "ms_por_imagen": 26.387576000047375
+    "ms_por_imagen": 57.19347850026679
   },
   {
     "formato": "PyTorch FP16",
     "dispositivo": "GPU",
-    "ms_por_imagen": 18.41217100002268
+    "ms_por_imagen": 36.12655799952336
   },
   {
     "formato": "PyTorch FP32",
     "dispositivo": "CPU",
-    "ms_por_imagen": 245.56852649999428
+    "ms_por_imagen": 638.8382924997131
   },
   {
     "formato": "ONNX Runtime",
     "dispositivo": "CPU",
-    "ms_por_imagen": 258.3701654999686
+    "ms_por_imagen": 673.1475609994959
   }
 ]

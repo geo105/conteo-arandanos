@@ -1,8 +1,24 @@
 import numpy as np
 import pytest
 
-from arandanos.metricas import (emparejar, error_conteo, iou_matriz, matriz_confusion_imagen,
-                                prf_desde_matriz, xywhn_a_xyxy)
+from arandanos.metricas import (aciertos_por_iou, emparejar, error_conteo, iou_matriz,
+                                matriz_confusion_imagen, prf_desde_matriz, xywhn_a_xyxy)
+
+
+def test_aciertos_por_iou_respeta_clase_y_umbral():
+    gt = np.array([[0, 0, 10, 10], [20, 0, 30, 10]])
+    gt_c = [0, 1]
+    pred = np.array([[0, 0, 10, 10],     # exacta, misma clase
+                     [0, 0, 10, 12],     # duplicada de la primera (IoU 0,83)
+                     [20, 0, 30, 10]])   # exacta pero de otra clase
+    pred_c = [0, 0, 0]
+    c = aciertos_por_iou(gt, gt_c, pred, pred_c, [0.5, 0.9])
+    assert c[:, 0].tolist() == [True, False, False]   # uno a uno y sin cruzar clases
+    assert c[:, 1].tolist() == [True, False, False]
+
+
+def test_aciertos_por_iou_sin_gt():
+    assert not aciertos_por_iou(np.zeros((0, 4)), [], np.array([[0, 0, 1, 1]]), [0], [0.5]).any()
 
 
 def test_iou_casos_basicos():

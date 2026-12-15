@@ -23,10 +23,12 @@ import numpy as np
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
-from arandanos.metricas import (emparejar, error_conteo, matriz_confusion_imagen,  # noqa: E402
-                                prf_desde_matriz, xywhn_a_xyxy)
+from arandanos.metricas import (aciertos_por_iou, emparejar, error_conteo,  # noqa: E402
+                                matriz_confusion_imagen, prf_desde_matriz, xywhn_a_xyxy)
+from arandanos.teselas import predecir_teselas  # noqa: E402
 
 UMBRALES = np.round(np.arange(0.05, 0.91, 0.05), 2)
+NOMBRE_SPLIT = {"test": "prueba", "val": "validación"}
 MAX_DET = 1000  # hay imágenes con cientos de frutos; el valor por defecto (300) se queda corto
 
 
@@ -52,9 +54,19 @@ def cargar_split(carpeta_img: Path):
     return imgs, etiquetas
 
 
-def predecir(modelo, imgs, imgsz, dispositivo):
+def predecir(modelo, imgs, imgsz, dispositivo, teselas=0, lado=1024, solape=256):
+    """Predicciones con confianza mínima (0,001) para poder barrer umbrales y calcular AP.
+
+    Con `teselas` > 0 la foto se lleva a ese lado mayor y se recorre por ventanas
+    de `lado` px (ver arandanos/teselas.py); si no, se le pasa entera al modelo.
+    """
     salida = []
     for img in imgs:
+        if teselas:
+            import cv2
+            salida.append(predecir_teselas(modelo, cv2.imread(str(img)), teselas, lado, solape,
+                                           max_det=MAX_DET, dispositivo=dispositivo))
+            continue
         r = modelo.predict(source=str(img), imgsz=imgsz, conf=0.001, iou=0.6, max_det=MAX_DET,
                            device=dispositivo, verbose=False)[0]
         h, w = r.orig_shape
@@ -63,6 +75,32 @@ def predecir(modelo, imgs, imgsz, dispositivo):
             "clases": r.boxes.cls.cpu().numpy().astype(int), "ancho": w, "alto": h,
         })
     return salida
+
+
+def ap_desde_predicciones(preds, etiquetas, nombres):
+    """Precisión, recall, mAP@0.5 y mAP@0.5:0.95 con el mismo criterio que `model.val`.
+
+    Se usa cuando las predicciones no salen de Ultralytics (inferencia por teselas).
+    """
+    from ultralytics.utils.metrics import ap_per_class
+    iouv = np.linspace(0.5, 0.95, 10)
+    tp, conf, cls_p, cls_t = [], [], [], []
+    for p, etq in zip(preds, etiquetas):
+        g_cajas, g_cls = gt_de(etq, p)
+        tp.append(aciertos_por_iou(g_cajas, g_cls, p["cajas"], p["clases"], iouv))
+        conf.append(p["conf"])
+        cls_p.append(p["clases"])
+        cls_t.append(g_cls)
+    tp, conf, cls_p, cls_t = (np.concatenate(x) for x in (tp, conf, cls_p, cls_t))
+    _, _, p, r, _, ap, clases, *_ = ap_per_class(tp, conf, cls_p, cls_t,
+                                                 names=dict(enumerate(nombres)))
+    ul = {"global": {"precision": float(p.mean()), "recall": float(r.mean()),
+                     "map50": float(ap[:, 0].mean()), "map50_95": float(ap.mean())},
+          "por_clase": {}}
+    for i, c in enumerate(clases):
+        ul["por_clase"][nombres[int(c)]] = {"precision": float(p[i]), "recall": float(r[i]),
+                                            "ap50": float(ap[i, 0]), "ap50_95": float(ap[i].mean())}
+    return ul
 
 
 def gt_de(etq, pred):
@@ -95,7 +133,7 @@ def filtrar(p, umbrales):
     return p["cajas"][m], p["clases"][m]
 
 
-def graficar_matriz(M, nombres, ruta):
+def graficar_matriz(M, nombres, ruta, split="test"):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -110,7 +148,7 @@ def graficar_matriz(M, nombres, ruta):
     ax.set_yticks(range(len(etiquetas)), etiquetas)
     ax.set_xlabel("Predicho")
     ax.set_ylabel("Real")
-    ax.set_title("Matriz de confusión de detección (prueba, IoU ≥ 0,5)")
+    ax.set_title(f"Matriz de confusión de detección ({NOMBRE_SPLIT[split]}, IoU ≥ 0,5)")
     fig.tight_layout()
     fig.savefig(ruta, dpi=150)
     plt.close(fig)
@@ -130,12 +168,17 @@ def tabla_md(res):
     filas.append(f"| **Todas** | {mi['precision']:.3f} | {mi['recall']:.3f} | {mi['f1']:.3f} | "
                  f"{ug['map50']:.3f} | {ug['map50_95']:.3f} | {res['conteo']['total']['mae']:.2f} |")
     v = res["velocidad_ms"]
+    if res.get("teselas"):
+        t = res["teselas"]
+        modo = (f"Inferencia por teselas (foto a {t['lado_largo']} px de lado mayor, ventanas de "
+                f"{t['lado']} px con {t['solape']} px de solape): {v['por_imagen']:.0f} ms por foto")
+    else:
+        modo = f"Inferencia: {v.get('inference', float('nan')):.1f} ms/imagen a {res['imgsz']} px"
     return ("\n".join(filas) +
-            f"\n\nPrueba: {res['n_imagenes']} imágenes, {res['n_objetos']} arándanos anotados. "
-            f"Umbral por clase elegido en validación: " +
+            f"\n\n{NOMBRE_SPLIT[res['split']].capitalize()}: {res['n_imagenes']} imágenes, "
+            f"{res['n_objetos']} arándanos anotados. Umbral por clase elegido en validación: " +
             ", ".join(f"{nm} {u:.2f}" for nm, u in zip(n, res["umbrales"])) +
-            f". Inferencia: {v.get('inference', float('nan')):.1f} ms/imagen a {res['imgsz']} px "
-            f"en {res['dispositivo']}.\n")
+            f". {modo} en {res['dispositivo']}.\n")
 
 
 def main():
@@ -146,31 +189,50 @@ def main():
     ap.add_argument("--dispositivo", default="0")
     ap.add_argument("--salida", type=Path, default=RAIZ / "resultados")
     ap.add_argument("--actualizar-readme", action="store_true")
+    ap.add_argument("--split", choices=["test", "val"], default="test",
+                    help="'val' sirve para comparar modelos sin tocar la prueba")
+    ap.add_argument("--teselas", type=int, default=0,
+                    help="lado mayor de trabajo para inferir por teselas (0 = foto entera a --imgsz)")
+    ap.add_argument("--lado-tesela", type=int, default=1024)
+    ap.add_argument("--solape", type=int, default=256)
     a = ap.parse_args()
+    if a.actualizar_readme and a.split != "test":
+        ap.error("--actualizar-readme solo tiene sentido con --split test")
+
+    import time
 
     from ultralytics import YOLO
     cfg = leer_yaml(a.datos)
     nombres, n_cl = cfg["nombres"], len(cfg["nombres"])
     a.salida.mkdir(parents=True, exist_ok=True)
     modelo = YOLO(str(a.pesos))
-
-    # 1) Métricas de Ultralytics en prueba
-    m = modelo.val(data=str(a.datos), split="test", imgsz=a.imgsz, batch=1, device=a.dispositivo,
-                   max_det=MAX_DET, plots=True, project=str(RAIZ / "runs"), name="evaluacion_test",
-                   exist_ok=True, verbose=False)
-    ul = {"global": {"precision": float(m.box.mp), "recall": float(m.box.mr),
-                     "map50": float(m.box.map50), "map50_95": float(m.box.map)},
-          "por_clase": {}}
-    for i, c in enumerate(m.box.ap_class_index):
-        p, r, ap50, ap = m.box.class_result(i)
-        ul["por_clase"][nombres[int(c)]] = {"precision": float(p), "recall": float(r),
-                                            "ap50": float(ap50), "ap50_95": float(ap)}
-
-    # 2) Métricas propias
     imgs_val, etq_val = cargar_split(cfg["val"])
-    imgs_te, etq_te = cargar_split(cfg["test"])
-    umbrales = elegir_umbrales(predecir(modelo, imgs_val, a.imgsz, a.dispositivo), etq_val, n_cl)
-    preds_te = predecir(modelo, imgs_te, a.imgsz, a.dispositivo)
+    imgs_te, etq_te = cargar_split(cfg[a.split])
+    pred = dict(imgsz=a.imgsz, dispositivo=a.dispositivo, teselas=a.teselas, lado=a.lado_tesela,
+                solape=a.solape)
+
+    # 1) AP con el criterio de Ultralytics
+    if not a.teselas:
+        m = modelo.val(data=str(a.datos), split=a.split, imgsz=a.imgsz, batch=1, device=a.dispositivo,
+                       max_det=MAX_DET, plots=True, project=str(RAIZ / "runs"), name=f"evaluacion_{a.split}",
+                       exist_ok=True, verbose=False)
+        ul = {"global": {"precision": float(m.box.mp), "recall": float(m.box.mr),
+                         "map50": float(m.box.map50), "map50_95": float(m.box.map)},
+              "por_clase": {}}
+        for i, c in enumerate(m.box.ap_class_index):
+            p, r, ap50, ap_ = m.box.class_result(i)
+            ul["por_clase"][nombres[int(c)]] = {"precision": float(p), "recall": float(r),
+                                                "ap50": float(ap50), "ap50_95": float(ap_)}
+        velocidad = {k: float(v) for k, v in m.speed.items()}
+
+    # 2) Métricas propias (umbral por clase elegido siempre en validación)
+    umbrales = elegir_umbrales(predecir(modelo, imgs_val, **pred), etq_val, n_cl)
+    t0 = time.perf_counter()
+    preds_te = predecir(modelo, imgs_te, **pred)
+    ms_foto = (time.perf_counter() - t0) * 1e3 / len(imgs_te)
+    if a.teselas:
+        ul = ap_desde_predicciones(preds_te, etq_te, nombres)
+        velocidad = {"por_imagen": ms_foto}
 
     M = np.zeros((n_cl + 1, n_cl + 1), dtype=int)
     filas, reales, predichos = [], [], []
@@ -191,24 +253,26 @@ def main():
     disp = (torch.cuda.get_device_name(int(a.dispositivo))
             if a.dispositivo != "cpu" and torch.cuda.is_available() else "CPU")
     res = {
-        "pesos": str(a.pesos), "imgsz": a.imgsz, "dispositivo": disp, "nombres": nombres,
+        "pesos": str(a.pesos), "split": a.split, "imgsz": a.imgsz, "dispositivo": disp, "nombres": nombres,
+        "teselas": ({"lado_largo": a.teselas, "lado": a.lado_tesela, "solape": a.solape}
+                    if a.teselas else None),
         "n_imagenes": len(imgs_te), "n_objetos": int(reales.sum()), "umbrales": umbrales,
         "ultralytics": ul,
         "propias": prf_desde_matriz(M),
         "matriz_confusion": M.tolist(),
         "conteo": {"por_clase": {nm: error_conteo(reales[:, i], predichos[:, i]) for i, nm in enumerate(nombres)},
                    "total": error_conteo(reales.sum(1), predichos.sum(1))},
-        "velocidad_ms": {k: float(v) for k, v in m.speed.items()},
+        "velocidad_ms": velocidad,
     }
 
-    (a.salida / "metricas_test.json").write_text(json.dumps(res, indent=2, ensure_ascii=False))
+    (a.salida / f"metricas_{a.split}.json").write_text(json.dumps(res, indent=2, ensure_ascii=False))
     with open(a.salida / "conteo_por_imagen.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(filas[0]))
         w.writeheader()
         w.writerows(filas)
-    graficar_matriz(M, nombres, a.salida / "matriz_confusion.png")
+    graficar_matriz(M, nombres, a.salida / "matriz_confusion.png", a.split)
     md = tabla_md(res)
-    (a.salida / "metricas_test.md").write_text(md)
+    (a.salida / f"metricas_{a.split}.md").write_text(md)
     print(md)
 
     if a.actualizar_readme:

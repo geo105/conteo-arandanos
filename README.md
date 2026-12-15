@@ -1,51 +1,85 @@
 # Detección y conteo de arándanos con YOLO
 
-Detector de arándanos en fotos de campo que separa fruto **verde** y **maduro** y cuenta cuántos hay de cada uno por imagen. Los frutos son pequeños, están amontonados y muchos aparecen tapados por hojas, así que el repositorio cuida tres cosas además del entrenamiento:
+Detector de arándanos en fotos de campo que separa fruto **verde** y **maduro** y cuenta cuántos hay de cada uno por imagen. Los frutos son pequeños, están amontonados y muchos aparecen tapados por hojas, así que el repositorio cuida cuatro cosas además del entrenamiento:
 
-- **Evaluación honesta:** el umbral de confianza se elige por clase en validación y se fija antes de tocar la prueba; las métricas se calculan dos veces (Ultralytics y código propio) para contrastarlas.
+- **Evaluación honesta:** el umbral de confianza se elige por clase en validación; los modelos se comparan solo en validación y la prueba se corre una vez, al final, con la configuración ya fijada.
 - **Métricas desde la matriz de confusión:** precisión, recall y F1 salen de una matriz de confusión de detección construida a mano (`arandanos/metricas.py`, con pruebas unitarias), y el conteo se evalúa con su error absoluto medio por imagen.
-- **Velocidad según el hardware:** el mismo modelo se mide en PyTorch FP32 y FP16 en GPU, en CPU y exportado a ONNX Runtime.
+- **Objetos pequeños:** un análisis de errores mostró que el modelo perdía sobre todo los frutos de menos de 12 px; la solución fue inferir por teselas (`arandanos/teselas.py`), que subió su recall de 0,54 a 0,79.
+- **Velocidad según el hardware:** se mide en PyTorch FP32 y FP16 en GPU, en CPU y exportado a ONNX Runtime, y se ofrece una variante rápida para cuando importa más la latencia.
 
 ## Resultados
 
 <!-- RESULTADOS:INICIO -->
 | Clase | Precisión | Recall | F1 | AP@0.5 | AP@0.5:0.95 | MAE conteo |
 |---|---|---|---|---|---|---|
-| verde | 0.877 | 0.769 | 0.819 | 0.836 | 0.513 | 11.00 |
-| maduro | 0.877 | 0.773 | 0.822 | 0.838 | 0.505 | 7.33 |
-| **Todas** | 0.877 | 0.770 | 0.820 | 0.837 | 0.509 | 17.76 |
+| verde | 0.876 | 0.829 | 0.852 | 0.893 | 0.556 | 8.86 |
+| maduro | 0.876 | 0.830 | 0.852 | 0.891 | 0.556 | 4.10 |
+| **Todas** | 0.876 | 0.829 | 0.852 | 0.892 | 0.556 | 10.86 |
 
-Prueba: 21 imágenes, 2644 arándanos anotados. Umbral por clase elegido en validación: verde 0.35, maduro 0.30. Inferencia: 17.9 ms/imagen a 1280 px en NVIDIA GeForce RTX 4060 Laptop GPU.
+Prueba: 21 imágenes, 2644 arándanos anotados. Umbral por clase elegido en validación: verde 0.35, maduro 0.45. Inferencia por teselas (foto a 3072 px de lado mayor, ventanas de 1024 px con 256 px de solape): 556 ms por foto en NVIDIA GeForce RTX 4060 Laptop GPU.
 <!-- RESULTADOS:FIN -->
 
 ![Matriz de confusión](resultados/matriz_confusion.png)
 
-Modelo: YOLO11s (9,4 M parámetros) preentrenado en COCO y ajustado 150 épocas a 1280 px con batch 4; el entrenamiento tomó 14 min en una RTX 4060 Laptop (8 GB).
+Modelo principal: YOLO11m (20 M parámetros) preentrenado en COCO y entrenado 100 épocas sobre 792 teselas de 1024 px, cortadas de las fotos de entrenamiento llevadas a 2560 px de lado mayor (1 h 22 min en una RTX 4060 Laptop de 8 GB). En inferencia la foto se lleva a 3072 px y se recorre por teselas.
+
+![Ejemplo de conteo](resultados/ejemplo_conteo.jpg)
+
+*Recorte de una foto de prueba con 549 frutos anotados; el modelo cuenta 497 (azul: maduro, verde: verde). Imagen de BlueberryDCM (CC BY-NC 4.0) con las detecciones dibujadas encima.*
 
 Qué dice la matriz:
 
-- **Casi no confunde la madurez:** solo 40 de 2644 frutos (1,5 %) salen con la clase cambiada.
-- **El error principal son frutos no detectados:** 567 (21 %), sobre todo en racimos densos y tapados por hojas. En la foto más cargada (549 frutos) el modelo cuenta 383. Por eso el conteo tiende a quedarse corto: el total por foto se desvía en promedio 9,8 % del real ([conteo_por_imagen.csv](resultados/conteo_por_imagen.csv)).
-- Hay 246 detecciones sin fruto anotado (falsos positivos), menos que los no detectados, coherente con una precisión (0,88) mayor que el recall (0,77).
+- **Casi no confunde la madurez:** solo 44 de 2644 frutos (1,7 %) salen con la clase cambiada.
+- **El error principal sigue siendo no detectar:** 407 frutos (15 %), sobre todo en racimos muy densos. En la foto más cargada (549 frutos) el modelo cuenta 497. El total por foto se desvía en promedio 9,1 % del real ([conteo_por_imagen.csv](resultados/conteo_por_imagen.csv)).
+- Hay 267 detecciones sin fruto anotado (falsos positivos), menos que los no detectados, coherente con una precisión (0,88) mayor que el recall (0,83).
+
+### Cómo se mejoró
+
+La primera versión (YOLO11s con la foto entera a 1280 px) dio en prueba F1 0,820, mAP@0.5 0,837 y un error de conteo de 17,8 frutos por foto. Para mejorarla sin agregar datos:
+
+**1. Diagnóstico en validación.** El recall casi no dependía de la oclusión (0,81 en frutos visibles frente a 0,79 en tapados), pero sí del tamaño: al reducir fotos de hasta 3800 px a 1280, un 17 % de los arándanos queda con menos de 12 px y ahí el recall caía a 0,54 ([analizar_errores.py](scripts/analizar_errores.py)). La referencia del dataset llega a ~91 % de mAP@0.5 trabajando a 2560 px con YOLOv8l, así que la resolución era la pista.
+
+**2. Experimentos, comparados solo en validación** (21 fotos, 3042 frutos; [métricas](resultados/validacion/)):
+
+| Configuración | F1 | mAP@0.5 | mAP@0.5:0.95 | MAE conteo |
+|---|---|---|---|---|
+| YOLO11s, entrenado e inferido a 1280 px (v1) | 0.817 | 0.835 | 0.516 | 14.3 |
+| Mismo modelo, inferido a 1920 px | 0.846 | 0.877 | 0.556 | 12.7 |
+| YOLO11s entrenado e inferido a 1920 px (200 épocas, batch 2) | 0.842 | 0.875 | 0.556 | 12.4 |
+| + aumentos en inferencia (TTA) | — | 0.867 | 0.556 | — |
+| YOLO11m por teselas, inferido a 2560 px | 0.851 | 0.883 | 0.562 | 14.9 |
+| **YOLO11m por teselas, inferido a 3072 px** | **0.853** | **0.887** | **0.566** | **8.1** |
+
+Lo que se aprendió: casi toda la ganancia viene de que el modelo *vea* la foto a más resolución; entrenar a 1920 px no le ganó a inferir a 1920 px con el modelo de 1280. El TTA de Ultralytics empeora porque incluye escalas reducidas, justo lo que perjudica a los frutos chicos. Con 21 fotos de validación, diferencias de menos de 0,01 no son concluyentes.
+
+**3. Resultado.** Con el modelo por teselas, el recall en frutos de menos de 12 px subió de 0,54 a 0,79 (y en frutos tapados de 0,79 a 0,86). En prueba, frente a la v1:
+
+| Versión | Precisión | Recall | F1 | mAP@0.5 | mAP@0.5:0.95 | MAE conteo | Tiempo por foto (GPU) |
+|---|---|---|---|---|---|---|---|
+| v1: YOLO11s a 1280 px | 0.877 | 0.770 | 0.820 | 0.837 | 0.509 | 17.8 | 26 ms |
+| Rápida: YOLO11s a 1920 px | **0.894** | 0.813 | **0.852** | 0.876 | 0.548 | 12.0 | 57 ms |
+| **Principal: YOLO11m por teselas** | 0.876 | **0.829** | **0.852** | **0.892** | **0.556** | **10.9** | 556 ms |
+
+Las dos configuraciones nuevas se fijaron en validación antes de mirar la prueba. La rápida iguala el F1 de la principal, pero cuenta peor y tiene menos mAP; la principal es la mejor opción si se procesan fotos sueltas (medio segundo por foto) y la rápida si hay que ir en tiempo real ([métricas de la rápida](resultados/rapido_yolo11s_1920/)).
 
 ### Velocidad
 
-Latencia de extremo a extremo por imagen (lectura, preprocesado, inferencia y NMS), mediana sobre 10 fotos de prueba a 1280 px, en una Lenovo LOQ (RTX 4060 Laptop, Ryzen 7 7435HS):
+Latencia de extremo a extremo por imagen (lectura, preprocesado, inferencia y NMS) de la variante rápida, mediana sobre 10 fotos de prueba a 1920 px, en una Lenovo LOQ (RTX 4060 Laptop, Ryzen 7 7435HS):
 
 | Formato | Dispositivo | ms/imagen | img/s |
 |---|---|---|---|
-| PyTorch FP32 | GPU | 26.4 | 37.9 |
-| PyTorch FP16 | GPU | 18.4 | 54.3 |
-| PyTorch FP32 | CPU | 245.6 | 4.1 |
-| ONNX Runtime | CPU | 258.4 | 3.9 |
+| PyTorch FP32 | GPU | 57.2 | 17.5 |
+| PyTorch FP16 | GPU | 36.1 | 27.7 |
+| PyTorch FP32 | CPU | 638.8 | 1.6 |
+| ONNX Runtime | CPU | 673.1 | 1.5 |
 
-FP16 reduce la latencia en GPU un 30 %. En CPU, exportar a ONNX Runtime no gana frente a PyTorch en esta máquina; sin GPU, el modelo procesa unas 4 fotos por segundo. Datos en [velocidad.json](resultados/velocidad.json).
+FP16 reduce la latencia en GPU un 37 %. En CPU, exportar a ONNX Runtime no gana frente a PyTorch en esta máquina. El modelo principal por teselas tarda unos 556 ms por foto en GPU porque procesa ~12 ventanas de 1024 px. Datos en [velocidad.json](resultados/velocidad.json).
 
 ## Datos
 
 [BlueberryDCM](https://doi.org/10.5281/zenodo.14002517) (Lu, 2024): 140 fotos RGB de plantas de arándano tomadas con celular en campo, con 17 955 cajas en cuatro clases (verde/maduro × visible/ocluido). Por defecto se agrupan en **verde** y **maduro**; `--clases 4` conserva las cuatro y `--clases 1` deja una sola para solo contar. La partición es 70/15/15 con semilla fija.
 
-El dataset tiene licencia **CC BY-NC 4.0** y no se incluye en el repositorio: `preparar_datos.py` lo descarga de Zenodo y verifica su MD5. Referencia del dataset: Deng, B. y Lu, Y. (2024), *Detection, counting, and maturity assessment of blueberries in canopy images using YOLOv8 and YOLOv9*, Smart Agricultural Technology. https://doi.org/10.1016/j.atech.2024.100620
+El dataset tiene licencia **CC BY-NC 4.0** y no se incluye en el repositorio (salvo la imagen de ejemplo anotada, con su atribución): `preparar_datos.py` lo descarga de Zenodo y verifica su MD5. Referencia del dataset: Deng, B. y Lu, Y. (2024), *Detection, counting, and maturity assessment of blueberries in canopy images using YOLOv8 and YOLOv9*, Smart Agricultural Technology. https://doi.org/10.1016/j.atech.2024.100620
 
 ## Cómo correrlo (Linux / Bash)
 
@@ -55,12 +89,25 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 python scripts/preparar_datos.py                       # descarga, separa y escribe data.yaml
-python scripts/entrenar.py --modelo yolo11s.pt --imgsz 1280 --batch 4
-python scripts/evaluar.py --pesos runs/yolo11s_1280_blueberrydcm_2c/weights/best.pt --actualizar-readme
-python scripts/inferir.py --pesos runs/yolo11s_1280_blueberrydcm_2c/weights/best.pt \
-       --fuente datos/blueberrydcm_2c/images/test --conf 0.30   # usa el umbral que dio evaluar.py
-python scripts/velocidad.py --pesos runs/yolo11s_1280_blueberrydcm_2c/weights/best.pt
-python -m pytest -q                                    # pruebas de las métricas
+
+# Modelo principal: YOLO11m por teselas
+python scripts/preparar_teselas.py                     # teselas de 1024 px desde fotos a 2560 px
+python scripts/entrenar.py --datos datos/blueberrydcm_2c_teselas2560/data.yaml \
+       --modelo yolo11m.pt --imgsz 1024 --batch 4 --epocas 100 --nombre yolo11m_teselas2560
+python scripts/evaluar.py --pesos runs/yolo11m_teselas2560/weights/best.pt --teselas 3072 --actualizar-readme
+python scripts/inferir.py --pesos runs/yolo11m_teselas2560/weights/best.pt --teselas 3072 \
+       --conf 0.35 0.45 --fuente datos/blueberrydcm_2c/images/test   # umbrales que dio evaluar.py
+
+# Variante rápida: YOLO11s con la foto entera a 1920 px
+python scripts/entrenar.py --modelo yolo11s.pt --imgsz 1920 --batch 2 --epocas 200
+python scripts/evaluar.py --pesos runs/yolo11s_1920_blueberrydcm_2c/weights/best.pt --imgsz 1920 \
+       --salida resultados/rapido_yolo11s_1920
+python scripts/velocidad.py --pesos runs/yolo11s_1920_blueberrydcm_2c/weights/best.pt --imgsz 1920
+
+# Comparar configuraciones sin tocar la prueba, y ver qué frutos se pierden
+python scripts/evaluar.py --pesos <best.pt> --split val --salida runs/comparacion/<nombre> [--imgsz N | --teselas N]
+python scripts/analizar_errores.py --pesos <best.pt> --conf 0.35 0.45 [--teselas 3072]
+python -m pytest -q                                    # pruebas de métricas y teselado
 ```
 
 Con Docker (requiere NVIDIA Container Toolkit):
@@ -79,24 +126,32 @@ Para cada imagen se emparejan cajas reales y predichas uno a uno, de mayor a men
 - `M[c, fondo]`: arándano que nadie detectó (falso negativo).
 - `M[fondo, k]`: detección que no corresponde a ningún fruto (falso positivo).
 
-Para cada clase, TP es la diagonal, FP es el resto de su columna y FN es el resto de su fila; de ahí precisión = TP/(TP+FP), recall = TP/(TP+FN) y F1. El AP@0.5 y el AP@0.5:0.95 vienen de Ultralytics y no dependen del umbral. El error de conteo es |predichos − reales| por imagen, promediado.
+Para cada clase, TP es la diagonal, FP es el resto de su columna y FN es el resto de su fila; de ahí precisión = TP/(TP+FP), recall = TP/(TP+FN) y F1. El AP@0.5 y el AP@0.5:0.95 no dependen del umbral: con la foto entera vienen de `model.val` de Ultralytics; por teselas se calculan con el mismo criterio de emparejamiento (`aciertos_por_iou`) y la función `ap_per_class` de Ultralytics (verificado: sobre el mismo modelo dan 0,838 frente a 0,835 de `model.val`). El error de conteo es |predichos − reales| por imagen, promediado.
+
+## Cómo funciona el teselado
+
+La foto se lleva a un lado mayor fijo (3072 px) y se recorre con ventanas de 1024 px que se solapan 256 px; cada ventana pasa por el modelo en un lote. Para no contar dos veces un fruto que cae en dos ventanas, cada ventana tiene un **núcleo**: la frontera entre dos ventanas vecinas pasa por la mitad de su solape, y una detección se queda solo en la ventana cuyo núcleo contiene su centro. Los núcleos forman una partición de la foto (hay una prueba unitaria que lo comprueba), y como el solape es mayor que el 99,4 % de los frutos a esa escala, cada fruto queda entero en la ventana que se lo queda. Al final se aplica un NMS por clase sobre la foto completa para los pocos frutos más grandes que el solape.
 
 ## Estructura
 
 ```
-├── arandanos/metricas.py   IoU, emparejamiento, matriz de confusión, P/R/F1 y error de conteo
+├── arandanos/
+│   ├── metricas.py         IoU, emparejamiento, matriz de confusión, P/R/F1, aciertos para AP y error de conteo
+│   └── teselas.py          Ventanas con núcleo, recorte de etiquetas y predicción por teselas
 ├── scripts/
 │   ├── preparar_datos.py   Descarga BlueberryDCM, remapea clases y arma train/val/test
+│   ├── preparar_teselas.py Corta train/val en teselas para entrenar a alta resolución
 │   ├── entrenar.py         Entrenamiento con Ultralytics (YOLO11 preentrenado en COCO)
-│   ├── evaluar.py          Métricas de Ultralytics + propias, tablas y matriz de confusión
+│   ├── evaluar.py          AP + métricas propias en prueba o validación, foto entera o por teselas
+│   ├── analizar_errores.py Recall por tamaño de fruto y por oclusión
 │   ├── inferir.py          Imágenes anotadas con el conteo por clase y conteos.csv
 │   └── velocidad.py        Latencia en GPU FP32/FP16, CPU y ONNX Runtime
-├── tests/                  Pruebas unitarias de las métricas (pytest)
-├── resultados/             Métricas y figuras generadas
+├── tests/                  Pruebas unitarias de métricas y teselado (pytest)
+├── resultados/             Métricas del modelo principal, de la variante rápida y de cada experimento en validación
 ├── Dockerfile, docker-compose.yml
 └── requirements.txt
 ```
 
 ---
 
-**English summary.** Blueberry detection and counting in field images with Ultralytics YOLO on the public BlueberryDCM dataset (ripe vs. unripe). Per-class confidence thresholds are tuned on the validation split; precision, recall and F1 are computed from a hand-built detection confusion matrix (unit-tested) and cross-checked against Ultralytics, together with per-image counting error and a latency benchmark across GPU FP32/FP16, CPU and ONNX Runtime. Code under MIT license; the dataset (CC BY-NC 4.0) is downloaded, not redistributed.
+**English summary.** Blueberry detection and counting in field images with Ultralytics YOLO on the public BlueberryDCM dataset (ripe vs. unripe). An error analysis showed that most misses were berries under 12 px after downscaling, so the final model is YOLO11m trained and run on overlapping 1024 px tiles (with a core-region rule so no berry is counted twice): test mAP@0.5 rose from 0.837 to 0.892, F1 from 0.820 to 0.852 and the mean counting error from 17.8 to 10.9 berries per image. Configurations were compared on the validation split only and the test split was run once. Precision, recall and F1 come from a hand-built detection confusion matrix (unit-tested) cross-checked against Ultralytics; a faster YOLO11s variant at 1920 px and a GPU/CPU/ONNX latency benchmark are included. Code under MIT license; the dataset (CC BY-NC 4.0) is downloaded, not redistributed, apart from one annotated sample image.
